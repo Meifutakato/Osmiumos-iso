@@ -123,6 +123,11 @@ sed "s/UTILISATEUR/auto/" "$OSMIUMOS/osmium-telephone/systeme/osmium-telephone.s
 install -Dm644 "$TRAVAIL/osmium-telephone.service" "$P/airootfs/etc/systemd/system/osmium-telephone.service"
 ln -sf /etc/systemd/system/osmium-telephone.service "$P/airootfs/etc/systemd/system/multi-user.target.wants/osmium-telephone.service"
 printf 'actif=1\nmac=\nip=\n' > "$P/airootfs/etc/osmium-telephone.conf"
+# Mises à jour sans terminal (osmium-maj, phase7v)
+sed "s/UTILISATEUR/auto/" "$OSMIUMOS/osmium-maj/systeme/osmium-maj.service" > "$TRAVAIL/osmium-maj.service"
+install -Dm644 "$TRAVAIL/osmium-maj.service" "$P/airootfs/etc/systemd/system/osmium-maj.service"
+ln -sf /etc/systemd/system/osmium-maj.service "$P/airootfs/etc/systemd/system/multi-user.target.wants/osmium-maj.service"
+install -Dm644 "$OSMIUMOS/osmium-maj/systeme/osmium-maj.desktop" "$P/airootfs/usr/local/share/applications/osmium-maj.desktop"
 install -d -m700 "$P/airootfs/var/lib/osmium-coffres"
 # Pare-feu (phase7q) : règles nftables chargées au démarrage, module ksmbd désactivé
 install -Dm644 "$OSMIUMOS/systeme-parefeu/nftables.conf" "$P/airootfs/etc/nftables.conf"
