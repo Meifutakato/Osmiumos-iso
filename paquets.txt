@@ -71,6 +71,10 @@ bluez-utils
 # ── Captures, vidéo, multimédia ──
 grim
 slurp
+# Masquer les infos perso des captures (lecture du texte, bandes opaques)
+tesseract
+tesseract-data-eng
+imagemagick
 wl-clipboard
 wf-recorder
 ffmpeg
