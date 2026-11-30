@@ -40,7 +40,8 @@ jobs:
           repository: Meifutakato/osmiumos
           ref: ${{ github.event.inputs.osmiumos_ref || 'main' }}
           path: osmiumos
-          fetch-depth: 1
+          # historique complet : le dépôt est livré dans l'image (mises à jour d'OsmiumOS)
+          fetch-depth: 0
           # osmiumos est privé : jeton en lecture seule (Settings › Secrets › Actions › OSMIUMOS_TOKEN)
           token: ${{ secrets.OSMIUMOS_TOKEN || github.token }}
 

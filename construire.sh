@@ -133,6 +133,16 @@ sed "s/UTILISATEUR/auto/" "$OSMIUMOS/osmium-maj/systeme/osmium-maj.service" > "$
 install -Dm644 "$TRAVAIL/osmium-maj.service" "$P/airootfs/etc/systemd/system/osmium-maj.service"
 ln -sf /etc/systemd/system/osmium-maj.service "$P/airootfs/etc/systemd/system/multi-user.target.wants/osmium-maj.service"
 install -Dm644 "$OSMIUMOS/osmium-maj/systeme/osmium-maj.desktop" "$P/airootfs/usr/local/share/applications/osmium-maj.desktop"
+# Le dépôt OsmiumOS (GitHub) livré avec le système : la fenêtre Mises à jour y suit les nouveautés.
+# Clone propre (sans la configuration de GitHub Actions, donc sans son jeton), adresse publique de GitHub.
+if [[ -d "$OSMIUMOS/.git" ]]; then
+  DEPOT_MAJ="$P/airootfs/var/lib/osmium-maj/osmiumos"
+  rm -rf "$DEPOT_MAJ"; mkdir -p "$(dirname "$DEPOT_MAJ")"
+  git -c safe.directory='*' clone -q --no-local "$OSMIUMOS" "$DEPOT_MAJ"
+  git -C "$DEPOT_MAJ" remote set-url origin https://github.com/Meifutakato/osmiumos.git
+  printf 'depot=/var/lib/osmium-maj/osmiumos\nsource=https://github.com/Meifutakato/osmiumos.git\n' > "$P/airootfs/etc/osmium-maj.conf"
+  echo "   dépôt OsmiumOS pour les mises à jour : $(git -C "$DEPOT_MAJ" log -1 --format='%h du %cd' --date=format:%d/%m/%Y)"
+fi
 install -d -m700 "$P/airootfs/var/lib/osmium-coffres"
 # Pare-feu (phase7q) : règles nftables chargées au démarrage, module ksmbd désactivé
 install -Dm644 "$OSMIUMOS/systeme-parefeu/nftables.conf" "$P/airootfs/etc/nftables.conf"
