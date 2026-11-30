@@ -23,6 +23,8 @@ log() { echo -e "\n\e[1;35m[OsmiumOS]\e[0m $*"; }
 # ------------------------------------------------------------
 log "1/8 Outils de fabrication"
 pacman-key --init >/dev/null 2>&1 && pacman-key --populate archlinux >/dev/null 2>&1 || true
+# multilib (Steam et pilotes 32 bits) : pour vérifier et télécharger les paquets lib32
+sed -i '/^#\[multilib\]/,/^#Include/s/^#//' /etc/pacman.conf
 pacman -Syu --noconfirm --needed archiso git base-devel rust sudo hyprland >/dev/null
 id "$CONSTRUCTEUR" >/dev/null 2>&1 || useradd -m "$CONSTRUCTEUR"
 echo "$CONSTRUCTEUR ALL=(ALL) NOPASSWD: /usr/bin/pacman" > /etc/sudoers.d/90-constructeur
@@ -45,6 +47,9 @@ rm -f "$P/airootfs/etc/systemd/system/getty@tty1.service.d/autologin.conf" "$P/a
       "$P/airootfs/root/.zlogin" "$P/airootfs/usr/local/bin/Installation_guide"
 # Ce qui est propre à OsmiumOS (remplace les fichiers de même nom)
 cp -rT "$ICI/profil" "$P"
+# multilib (Steam) : pour la fabrication, et dans le système de la clé (copié tel quel à l'installation)
+sed -i '/^#\[multilib\]/,/^#Include/s/^#//' "$P/pacman.conf"
+install -Dm644 "$P/pacman.conf" "$P/airootfs/etc/pacman.conf"
 # Menus de démarrage : « OsmiumOS » au lieu de « Arch Linux »
 find "$P/efiboot" "$P/syslinux" "$P/grub" -type f \( -name '*.conf' -o -name '*.cfg' \) \
   -exec sed -i 's/Arch Linux install medium/OsmiumOS (essai et installation)/g; s/Arch Linux/OsmiumOS/g' {} +

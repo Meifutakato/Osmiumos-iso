@@ -86,9 +86,17 @@ wpa_supplicant
 clamav
 bubblewrap
 
-# ── Jeux (légers ; Steam s'installe après) ──
+# ── Jeux : Steam et pilotes 32 bits (dépôt multilib, activé par construire.sh) ──
+steam
+lib32-mesa
+lib32-vulkan-radeon
+lib32-vulkan-intel
+lib32-vulkan-icd-loader
 gamemode
+lib32-gamemode
 mangohud
+lib32-mangohud
+ttf-liberation
 
 # ── Outils Rust de OsmiumOS (compilés pendant la fabrication) : rien à ajouter ici ──
 less
