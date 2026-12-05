@@ -1,0 +1,6 @@
+# OsmiumOS : Osmium Browser ouvre les liens et les pages web (chaque utilisateur peut changer dans ~/.config/mimeapps.list)
+[Default Applications]
+x-scheme-handler/http=osmium-browser.desktop
+x-scheme-handler/https=osmium-browser.desktop
+text/html=osmium-browser.desktop
+application/xhtml+xml=osmium-browser.desktop

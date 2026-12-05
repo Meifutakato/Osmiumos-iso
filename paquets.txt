@@ -56,6 +56,9 @@ zenity
 ttf-jetbrains-mono-nerd
 noto-fonts
 noto-fonts-emoji
+noto-fonts-cjk
+# Osmium Browser (navigateur d'OsmiumOS, moteur Servo) : dépôt « osmium », voir construire.sh
+osmium-browser-bin
 papirus-icon-theme
 hicolor-icon-theme
 
