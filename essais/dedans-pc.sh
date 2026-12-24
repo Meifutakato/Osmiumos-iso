@@ -14,7 +14,7 @@ ok "aucun service en échec" '[[ -z "$(systemctl --failed --plain --no-legend)" 
 attendre 40 'curl -sfI --max-time 5 https://archlinux.org >/dev/null'
 ok "listes de paquets relues, signature d'OsmiumOS vérifiée" 'pacman -Sy > /tmp/sy.txt 2>&1 && grep -q "^\[osmiumos\]" /etc/pacman.conf && pacman -Slq osmiumos | grep -qx osmiumos || { tail -5 /tmp/sy.txt; false; }'
 ok "installer un paquet signé marche" 'pacman -Sw --noconfirm osmiumos-keyring > /tmp/sw.txt 2>&1 || { tail -5 /tmp/sw.txt; false; }'
-ok "aucune dépendance manquante" '[[ -z "$(pacman -Dk 2>&1 | grep -v "^No database errors")" ]]'
+ok "aucune dépendance manquante" '[[ -z "$(pacman -Dk 2>&1 | grep -v "^No database errors")" ]] || { pacman -Dk 2>&1 | head; false; }'
 ok "point de restauration de départ" 'snapper --no-dbus list | grep -q "Installation"'
 # Ouvrir la session comme après avoir tapé le mot de passe
 printf '[Autologin]\nUser=lea\nSession=osmiumos\n' > /etc/sddm.conf.d/99-essai.conf; systemctl restart sddm

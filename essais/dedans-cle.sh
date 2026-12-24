@@ -7,7 +7,7 @@ attendre 240 'pgrep -u osmium -x quickshell >/dev/null'; sleep 25
 V=$(ls $RUN/hypr/*/hyprland.lock 2>/dev/null | tail -1); SIG=$(basename "$(dirname "$V")"); W=$(sed -n 2p "$V" 2>/dev/null)
 U() { runuser -u osmium -- env HOME=$H XDG_RUNTIME_DIR=$RUN DBUS_SESSION_BUS_ADDRESS=unix:path=$RUN/bus WAYLAND_DISPLAY=$W HYPRLAND_INSTANCE_SIGNATURE=$SIG "$@"; }
 photo() { U grim -t jpeg -q 75 /tmp/p.jpg && cp /tmp/p.jpg $E/$1.jpg; }
-echo "   démarré en $(systemd-analyze 2>/dev/null | sed -n 's/.*= //p' | head -1), mémoire utilisée : $(free -m | awk '/^Mem/{print $3" Mo sur "$2}')"
+echo "   mémoire utilisée : $(free -m | awk '/^Mem/{print $3" Mo sur "$2}')"
 ok "bureau ouvert tout seul (Hyprland, barre, fond)" 'pgrep -u osmium -x Hyprland >/dev/null && pgrep -u osmium -x quickshell >/dev/null && pgrep -u osmium -x swaybg >/dev/null'
 if ! pgrep -u osmium -x Hyprland >/dev/null; then journalctl -b --no-pager -u osmium-live-utilisateur -u sddm | tail -40; journalctl -b --no-pager _UID=1000 | tail -40; fi
 ok "configuration du bureau sans erreur" '[[ -z "$(U hyprctl configerrors | tr -d "[:space:]")" ]]'
@@ -26,7 +26,8 @@ T0=$SECONDS; dernier=""
 while sleep 5; do
   S=$(osmium-installateur suivi); L=$(grep -oE '"(etape|pourcent|detail|message)": *("[^"]*"|[0-9.]*)' <<<"$S" | sed 's/.*: *//' | xargs); [[ "${L:0:40}" != "$dernier" ]] && { echo "   $((SECONDS-T0)) s · $L"; dernier="${L:0:40}"; }
   [[ "$S" =~ \"etat\":\ *\"(fini|echec)\" ]] && break; (( SECONDS-T0 > 2000 )) && break
-done | awk 'NR%4==1 || /installé|échoué|:/'
+done 
 S=$(osmium-installateur suivi); ok "installation terminée" '[[ "$S" =~ \"etat\":\ *\"fini\" ]]'
-[[ "$S" =~ \"etat\":\ *\"fini\" ]] || { echo "$S"; tail -n 60 /run/osmium-installateur/journal.txt; }
+grep -a "tient encore" /run/osmium-installateur/journal.txt
+[[ "$S" =~ \"etat\":\ *\"fini\" ]] || { echo "$S"; { grep -a "tient encore\|ÉCHEC\|⚠" /run/osmium-installateur/journal.txt; tail -n 25 /run/osmium-installateur/journal.txt; }; }
 fini
