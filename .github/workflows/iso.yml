@@ -32,7 +32,7 @@ jobs:
           docker run --rm --privileged -v "$PWD:/iso" -v /mnt:/mnt -e CANAL="${{ inputs.canal || 'stable' }}" -e TRAVAIL=/tmp/osmium-iso \
             archlinux:latest bash /iso/construire.sh
       - name: Essai (démarrage, installation, PC installé)
-        run: docker run --rm --privileged -v /dev:/dev -v "$PWD:/iso:ro" archlinux:latest bash -c 'bash /iso/essais/essai.sh /iso/sortie/*.iso' | grep -v '^IMG '
+        run: docker run --rm --privileged -v /dev:/dev -v "$PWD:/iso:ro" debian:trixie bash -c 'bash /iso/essais/essai.sh /iso/sortie/*.iso' | grep -v '^IMG '
         shell: bash -eo pipefail {0}
       - name: Garder l'ISO (7 jours, onglet Actions)
         uses: actions/upload-artifact@v5

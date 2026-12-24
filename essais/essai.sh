@@ -5,21 +5,22 @@
 #    2. installation sur le disque du PC, par le vrai moteur        (dedans-cle.sh)
 #    3. le PC installé démarre : écran de connexion, bureau, mises à jour (dedans-pc.sh)
 #  L'image n'est pas modifiée : le script d'essai est donné par la machine virtuelle elle-même (SMBIOS).
-#  Usage (root, Arch Linux, /dev/kvm) : bash essais/essai.sh IMAGE.iso [copie|web]
+#  Usage (root, conteneur debian:trixie, /dev/kvm) : bash essais/essai.sh IMAGE.iso [copie|web]
 # ============================================================
 set -uo pipefail
 ISO="$(realpath "$1")"; METHODE="${2:-copie}"; ICI="$(cd "$(dirname "$0")" && pwd)"; T=/tmp/essai-iso; mkdir -p $T; R=0
-pacman -Syu --noconfirm --needed qemu-system-x86 edk2-ovmf qemu-hw-display-virtio-vga e2fsprogs >/dev/null 2>&1 || { echo "pacman a échoué"; exit 1; }
-O=/usr/share/edk2/x64; cp $O/OVMF_VARS.4m.fd $T/vars.fd; truncate -s 40G $T/pc.img
+{ apt-get update -q && apt-get install -yq --no-install-recommends qemu-system-x86 qemu-system-modules-opengl ovmf e2fsprogs python3; } >/tmp/apt.txt 2>&1 \
+  || apt-get install -yq --no-install-recommends qemu-system-x86 ovmf e2fsprogs python3 >/tmp/apt.txt 2>&1 || { tail -3 /tmp/apt.txt; exit 1; }
+O=/usr/share/OVMF; cp $O/OVMF_VARS_4M.fd $T/vars.fd; truncate -s 40G $T/pc.img; qemu-system-x86_64 --version | head -1
 ACCEL=tcg; CPU=max; [[ -e /dev/kvm ]] && { ACCEL=kvm; CPU=host; }; echo "accélération : $ACCEL"
 UNITE=$(printf '[Unit]\nDefaultDependencies=no\nAfter=basic.target\n[Service]\nType=exec\nExecStart=/bin/bash -c "until [ -e /dev/disk/by-label/ESSAI ]; do sleep 1; done; mkdir -p /run/essai; mount /dev/disk/by-label/ESSAI /run/essai; exec bash /run/essai/essai.sh > /run/essai/sortie.txt 2>&1"\n' | base64 -w0)
 APPEL=$(printf '[Unit]\nWants=essai.service\n' | base64 -w0)
 tour() {  # nom script minutes [options de qemu…]
   local nom=$1 script=$2 min=$3; shift 3
-  rm -rf $T/d; mkdir -p $T/d; cp "$ICI/$script" $T/d/essai.sh; echo "$METHODE" > $T/d/methode
+  rm -rf $T/d; mkdir -p $T/d; rm -f $T/serie.txt $T/ecran.png; cp "$ICI/$script" $T/d/essai.sh; echo "$METHODE" > $T/d/methode
   rm -f $T/essai.img; truncate -s 300M $T/essai.img; mkfs.ext4 -q -L ESSAI -d $T/d $T/essai.img
   timeout $((min*60)) qemu-system-x86_64 -machine q35,accel=$ACCEL -cpu $CPU -m 4096 -smp "$(nproc)" -no-reboot \
-    -drive if=pflash,format=raw,readonly=on,file=$O/OVMF_CODE.4m.fd -drive if=pflash,format=raw,file=$T/vars.fd \
+    -drive if=pflash,format=raw,readonly=on,file=$O/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=$T/vars.fd \
     -drive file=$T/pc.img,format=raw,if=virtio,cache=unsafe,discard=unmap \
     -device qemu-xhci -drive file=$T/essai.img,format=raw,if=none,id=e -device usb-storage,drive=e,removable=on \
     -smbios "type=11,value=io.systemd.credential.binary:systemd.extra-unit.essai.service=$UNITE" \
