@@ -13,7 +13,7 @@ if ! pgrep -u osmium -x Hyprland >/dev/null; then journalctl -b --no-pager -u os
 ok "configuration du bureau sans erreur" '[[ -z "$(U hyprctl configerrors | tr -d "[:space:]")" ]]'
 ok "pare-feu actif" 'nft list table inet osmium 2>/dev/null | grep -q "policy drop"'
 ok "aucun service n'écoute le réseau de l'extérieur (SSH…)" '[[ -z "$(ss -Hltn | awk "{print \$4}" | grep -vE "^(127\.|\[::1\])" | grep -v ":1770$")" ]] || { ss -Hltnp; false; }'
-ok "un seul gestionnaire de réseau" '! systemctl is-active -q systemd-networkd && systemctl is-active -q NetworkManager'
+ok "un seul gestionnaire de réseau" '! systemctl is-active -q systemd-networkd && systemctl is-active -q NetworkManager || { systemctl --no-pager status systemd-networkd NetworkManager | grep -E "●|Loaded|Active|Trigg"; false; }'
 ok "aucun service en échec" '[[ -z "$(systemctl --failed --plain --no-legend)" ]] || { systemctl --failed --plain --no-legend; false; }'
 ok "paquets d'OsmiumOS présents, clé reconnue" '[[ $(pacman -Qq | grep -c ^osmium) -ge 30 ]] && attendre 60 "pacman-key --list-keys AE312E54108CB19ED50129D927D864FC5AEE4A01 >/dev/null 2>&1"'
 ok "aucun code source ni dépôt privé" '[[ ! -e /var/lib/osmium-maj/osmiumos && -z "$(find /usr/share/osmium* /usr/local /etc /var/lib /home -xdev \( -name "*.rs" -o -name .git \) 2>/dev/null)" ]]'
@@ -31,7 +31,7 @@ while sleep 5; do
   [[ "$S" =~ \"etat\":\ *\"(fini|echec)\" ]] && break; (( SECONDS-T0 > 2000 )) && break
 done 
 S=$(osmium-installateur suivi); ok "installation terminée" '[[ "$S" =~ \"etat\":\ *\"fini\" ]]'
-grep -an "networkd.*déjà" /run/osmium-installateur/journal.txt; echo "   $(grep -ac "tient encore" /run/osmium-installateur/journal.txt) programme(s) oublié(s) arrêté(s) à la fin"; grep -a "tient encore" /run/osmium-installateur/journal.txt
+grep -an "networkd.*déjà\|systemctl enable" /run/osmium-installateur/journal.txt; echo "   $(grep -ac "tient encore" /run/osmium-installateur/journal.txt) programme(s) oublié(s) arrêté(s) à la fin"; grep -a "tient encore" /run/osmium-installateur/journal.txt
 if ! [[ "$S" =~ \"etat\":\ *\"fini\" ]]; then
   J=/run/osmium-installateur/journal.txt; echo "$S"; echo "--- journal"; grep -an "ÉCHEC\|⚠\|networkd\|tient encore" $J | tail -20; tail -n 25 $J | sed 's/^/   J /'
   M=/mnt/osmium-installation; echo "--- montages"; findmnt -R $M | sed 's/^/   /'; umount $M 2>&1 | sed 's/^/   /'

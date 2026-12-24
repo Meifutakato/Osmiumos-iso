@@ -7,7 +7,7 @@ attendre 90 '[[ $(systemctl is-active sddm) == active ]] && pgrep -f sddm-greete
 ok "démarre du disque, sur l'écran de connexion" '[[ $(findmnt -no FSTYPE /) == btrfs && $(cat /etc/hostname) == pc-de-lea ]] && pgrep -f sddm-greeter >/dev/null'
 ok "compte créé, mot de passe haché ; root fermé" '[[ $(awk -F: "\$1==\"lea\"{print substr(\$2,1,1)}" /etc/shadow) == "\$" && $(passwd -S root | cut -d" " -f2) == L ]]'
 ok "rien ne reste de la session d'essai" '! id osmium >/dev/null 2>&1 && [[ ! -e /etc/sudoers.d/10-osmium-live && ! -e /etc/sddm.conf.d/20-osmium-essai.conf && ! -e /usr/local/bin/osmium-live-utilisateur && ! -d /home/osmium ]]'
-ok "pare-feu actif" 'nft list table inet osmium 2>/dev/null | grep -q "policy drop"'
+ok "pare-feu actif" 'nft list table inet osmium 2>/dev/null | grep -q "policy drop" || { systemctl --no-pager status nftables | head -12; ls -l /etc/systemd/system/*.wants/nftables* /etc/nftables.conf; head -4 /etc/nftables.conf; nft -c -f /etc/nftables.conf; false; }'
 ok "aucun serveur ouvert (SSH…)" '[[ -z "$(ss -Hltn | awk "{print \$4}" | grep -vE "^(127\.|\[::1\])" | grep -v ":1770$")" ]] || { ss -Hltnp; false; }'
 ok "réseau et mises à jour en marche" 'attendre 30 "[[ \$(systemctl is-active NetworkManager osmium-maj | sort -u) == active ]]"'
 ok "un seul gestionnaire de réseau" '! systemctl is-enabled -q systemd-networkd 2>/dev/null'

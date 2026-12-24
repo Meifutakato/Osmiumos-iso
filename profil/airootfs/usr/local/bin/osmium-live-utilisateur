@@ -7,7 +7,7 @@ fi
 useradd -m -G wheel,video,audio,input,network,storage,gamemode -s /bin/bash -c "OsmiumOS" osmium 2>/dev/null \
   || useradd -m -G wheel,video,audio,input -s /bin/bash -c "OsmiumOS" osmium
 # Un seul gestionnaire de réseau : NetworkManager (le paquet systemd active aussi le sien)
-systemctl disable --now systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service 2>/dev/null
+for u in $(systemctl list-unit-files --no-legend 'systemd-networkd*' | awk '{print $1}'); do systemctl mask --runtime --now "$u" 2>/dev/null; done
 passwd -d osmium >/dev/null
 osmiumos activer osmium || echo "Le bureau n'a pas pu être mis en place (voir ci-dessus)"
 # Activés à l'instant : ils ne partiraient qu'au prochain démarrage
