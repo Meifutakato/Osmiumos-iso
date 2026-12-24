@@ -18,8 +18,10 @@ ok "paquets d'OsmiumOS présents, clé reconnue" '[[ $(pacman -Qq | grep -c ^osm
 ok "aucun code source ni dépôt privé" '[[ ! -e /var/lib/osmium-maj/osmiumos && -z "$(find /usr/share/osmium* /usr/local /etc /var/lib /home -xdev \( -name "*.rs" -o -name .git \) 2>/dev/null)" ]]'
 photo 1-bureau
 U quickshell ipc call installateur ouvrir; sleep 8; photo 2-installateur
+Q() { U quickshell ipc call installateur "$@" >/dev/null; }
+Q aller 2; Q regler ou pc; Q regler disque /dev/vda; Q regler pcMode tout; sleep 3; photo 3-ou; Q regler nom Lea; Q regler identifiant lea; Q aller 4; sleep 2; photo 4-compte; Q regler confirmation EFFACER; Q aller 5; sleep 2; photo 5-verifier
 ok "installateur ouvert" 'U hyprctl layers | grep -qi install || U hyprctl clients | grep -qi install || { U hyprctl layers | grep namespace; false; }'
-osmium-installateur disques | head -c 1200; echo
+osmium-installateur disques | head -c 400; echo
 D=/dev/vda; M=$(cat $E/methode); echo "--- installation sur $D ($M)"
 printf '{"cible":"pc-tout","disque":"%s","methode":"%s","chiffrer":false,"nom":"Lea","identifiant":"lea","mdp":"osmium-essai-2026","nomPc":"pc-de-lea","secours":false}' $D "$M" | osmium-installateur installer; echo
 T0=$SECONDS; dernier=""
@@ -28,6 +30,6 @@ while sleep 5; do
   [[ "$S" =~ \"etat\":\ *\"(fini|echec)\" ]] && break; (( SECONDS-T0 > 2000 )) && break
 done 
 S=$(osmium-installateur suivi); ok "installation terminée" '[[ "$S" =~ \"etat\":\ *\"fini\" ]]'
-grep -a "tient encore" /run/osmium-installateur/journal.txt
+echo "   $(grep -ac "tient encore" /run/osmium-installateur/journal.txt) programme(s) oublié(s) arrêté(s) à la fin"; grep -a "tient encore" /run/osmium-installateur/journal.txt
 [[ "$S" =~ \"etat\":\ *\"fini\" ]] || { echo "$S"; { grep -a "tient encore\|ÉCHEC\|⚠" /run/osmium-installateur/journal.txt; tail -n 25 /run/osmium-installateur/journal.txt; }; }
 fini
