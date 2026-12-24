@@ -6,6 +6,8 @@ if [[ -f /usr/share/osmiumos/nftables.conf ]]; then
 fi
 useradd -m -G wheel,video,audio,input,network,storage,gamemode -s /bin/bash -c "OsmiumOS" osmium 2>/dev/null \
   || useradd -m -G wheel,video,audio,input -s /bin/bash -c "OsmiumOS" osmium
+# Un seul gestionnaire de réseau : NetworkManager (le paquet systemd active aussi le sien)
+systemctl disable --now systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service 2>/dev/null
 passwd -d osmium >/dev/null
 osmiumos activer osmium || echo "Le bureau n'a pas pu être mis en place (voir ci-dessus)"
 # Activés à l'instant : ils ne partiraient qu'au prochain démarrage
