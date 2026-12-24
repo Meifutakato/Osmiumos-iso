@@ -31,5 +31,11 @@ while sleep 5; do
 done 
 S=$(osmium-installateur suivi); ok "installation terminée" '[[ "$S" =~ \"etat\":\ *\"fini\" ]]'
 echo "   $(grep -ac "tient encore" /run/osmium-installateur/journal.txt) programme(s) oublié(s) arrêté(s) à la fin"; grep -a "tient encore" /run/osmium-installateur/journal.txt
-[[ "$S" =~ \"etat\":\ *\"fini\" ]] || { echo "$S"; { grep -a "tient encore\|ÉCHEC\|⚠" /run/osmium-installateur/journal.txt; tail -n 25 /run/osmium-installateur/journal.txt; }; }
+if ! [[ "$S" =~ \"etat\":\ *\"fini\" ]]; then
+  J=/run/osmium-installateur/journal.txt; echo "$S"; echo "--- journal"; grep -an "ÉCHEC\|⚠\|networkd\|tient encore" $J | tail -20; tail -n 25 $J | sed 's/^/   J /'
+  M=/mnt/osmium-installation; echo "--- montages"; findmnt -R $M | sed 's/^/   /'; umount $M 2>&1 | sed 's/^/   /'
+  echo "--- qui tient"; fuser -vm $M 2>&1 | head -20 | sed 's/^/   F /'; grep osmium-installation /proc/net/unix | sed 's/^/   U /'; losetup -l | sed 's/^/   L /'; swapon --show | sed 's/^/   S /'
+  for p in /proc/[0-9]*; do grep -q osmium-installation $p/mountinfo 2>/dev/null && echo "   espace $(readlink $p/ns/mnt) $(cat $p/comm)"; done | sort | uniq -c | sort -rn | head -20
+  for p in /proc/[0-9]*; do a=$(tr '\0' ' ' < $p/cmdline 2>/dev/null); [[ "$a" == *gpg* || "$a" == *osmium-installation* ]] && echo "   P ${p#/proc/} $a cwd=$(readlink $p/cwd) root=$(readlink $p/root)"; done
+fi
 fini
