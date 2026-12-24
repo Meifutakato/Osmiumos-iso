@@ -1,29 +1,27 @@
 # OsmiumOS — paquets ajoutés à l'image (en plus de ceux d'Arch « releng » : noyau, micrologiciels, outils disque…)
-# Un paquet absent des dépôts officiels est fabriqué depuis l'AUR (voir paquets-aur.txt).
-# Steam, Wine, Proton et les modèles d'IA ne sont PAS dans l'image (trop lourds) :
-# ils s'installent après coup, avec Internet.
+# Tous viennent de dépôts déjà faits : Arch Linux, et les paquets signés d'OsmiumOS (osmium-depot).
+# Rien n'est compilé ici. Le bureau, le son, le réseau et les outils arrivent avec « osmiumos ».
+# Wine, Proton et les modèles d'IA ne sont pas dans l'image (trop lourds) : installés après coup, avec Internet.
 
-# ── Système ── (base-devel, pour fabriquer des paquets AUR, s'installe ensuite : l'image reste sous 2 Go)
+# ── OsmiumOS (paquets signés) ──
+osmiumos
+osmium-installateur
+# Navigateur d'OsmiumOS (moteur Servo) : dépôt « osmium »
+osmium-browser-bin
+
+# ── Système ──
 btrfs-progs
 grub
 efibootmgr
 os-prober
-networkmanager
-network-manager-applet
-sudo
-git
-python
-python-pip
 zram-generator
 earlyoom
 snapper
 snap-pac
-inotify-tools
-xdg-user-dirs
-xdg-utils
-libnotify
+nftables
 desktop-file-utils
 shared-mime-info
+less
 
 # ── Graphique (AMD et Intel) ──
 mesa
@@ -31,69 +29,21 @@ vulkan-radeon
 vulkan-intel
 vulkan-icd-loader
 
-# ── Bureau OsmiumOS ──
-hyprland
-xdg-desktop-portal-hyprland
-hyprlock
+# ── Bureau ──
 hypridle
-hyprpolkitagent
-quickshell
-qt6-svg
-qt6-5compat
-kitty
-dunst
-swaybg
-thunar
-gvfs
 pavucontrol
-sddm
-rofi
-fastfetch
 btop
-zenity
-
-# ── Polices et icônes ──
-ttf-jetbrains-mono-nerd
-noto-fonts
-noto-fonts-emoji
 noto-fonts-cjk
-# Osmium Browser (navigateur d'OsmiumOS, moteur Servo) : dépôt « osmium », voir construire.sh
-osmium-browser-bin
-papirus-icon-theme
-hicolor-icon-theme
 
-# ── Son, Bluetooth ──
-pipewire
-pipewire-pulse
-pipewire-audio
-wireplumber
-libpulse
-bluez
-bluez-utils
-
-# ── Captures, vidéo, multimédia ──
-grim
-slurp
-# Masquer les infos perso des captures (lecture du texte, bandes opaques)
+# ── Captures : masquer les infos perso ──
 tesseract
 tesseract-data-eng
+tesseract-data-fra
 imagemagick
-wl-clipboard
 wf-recorder
 ffmpeg
-mpv
-qrencode
-zbar
 
-# ── Réseau (Wi-Fi par QR code, WPS) ──
-iw
-wpa_supplicant
-
-# ── Sécurité (gardien, cloison, Defender) ──
-clamav
-bubblewrap
-
-# ── Jeux : Steam et pilotes 32 bits (dépôt multilib, activé par construire.sh) ──
+# ── Jeux : Steam et pilotes 32 bits (dépôt multilib) ──
 steam
 lib32-mesa
 lib32-vulkan-radeon
@@ -105,36 +55,10 @@ mangohud
 lib32-mangohud
 ttf-liberation
 
-# ── Outils Rust de OsmiumOS (compilés pendant la fabrication) : rien à ajouter ici ──
-less
-brightnessctl
-# Téléphone (phase7s) : KDE Connect, écran du téléphone
-kdeconnect
+# ── Téléphone : écran du téléphone ──
 scrcpy
 android-tools
-playerctl
 
-# Installateur d'OsmiumOS (osmium-installateur) et Osmium Store
-arch-install-scripts
-rsync
-gptfdisk
-cryptsetup
-dosfstools
-squashfs-tools
-curl
-flatpak
-udisks2
+# ── Installateur : fichiers de Windows ──
 ntfs-3g
-
-# Osmium Fichiers (archives, corbeille)
-libarchive
-glib2
-
-# Dossiers protégés (osmium-coffre)
-gocryptfs
-fuse3
-qrencode
-zbar
-poppler
-# Pare-feu (phase7q)
-nftables
+udisks2

@@ -1,81 +1,57 @@
-# OsmiumOS — fabrication de l'image ISO
-#  · à chaque modification de ce dépôt, ou à la main (onglet Actions › « Image ISO » › Run workflow) :
-#    l'ISO est gardée 7 jours dans les « artifacts » de la fabrication
-#  · étiquette « v… » (ex. v0.1) : l'ISO est publiée dans Releases, téléchargeable sans compte
+# OsmiumOS — fabrication de l'image ISO, puis essai dans un PC virtuel. Aucun secret : que des paquets publics signés.
+#  · à la main (onglet Actions › « Image ISO » › Run workflow) : l'ISO est gardée 7 jours
+#  · étiquette « v… » (ex. v0.1) : l'ISO est publiée dans Releases, seulement si l'essai a réussi
 name: Image ISO
-
 on:
   push:
-    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
-      osmiumos_ref:
-        description: "Version du dépôt osmiumos à utiliser (branche ou commit)"
-        default: main
-
+      canal:
+        description: "Paquets d'OsmiumOS"
+        type: choice
+        default: stable
+        options: [stable, essai]
 permissions:
   contents: write
-
 concurrency:
   group: iso-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
   iso:
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
     steps:
-      - name: Place libre (la fabrication demande ~10 Go)
+      - name: Place libre
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
-          sudo docker image prune -af >/dev/null
           df -h /
-
-      - uses: actions/checkout@v4
-
-      - name: Dépôt osmiumos (outils, thème)
-        uses: actions/checkout@v4
-        with:
-          repository: Meifutakato/osmiumos
-          ref: ${{ github.event.inputs.osmiumos_ref || 'main' }}
-          path: osmiumos
-          # historique complet : le dépôt est livré dans l'image (mises à jour d'OsmiumOS)
-          fetch-depth: 0
-          # osmiumos est privé : jeton en lecture seule (Settings › Secrets › Actions › OSMIUMOS_TOKEN)
-          token: ${{ secrets.OSMIUMOS_TOKEN || github.token }}
-
-      - name: Fabrication (conteneur Arch Linux)
+      - uses: actions/checkout@v5
+      - name: Fabrication
         run: |
-          sudo docker run --rm --privileged \
-            -v "$PWD:/iso" -w /iso \
-            -e OSMIUMOS_DIR=/iso/osmiumos -e SORTIE=/iso/sortie -e TRAVAIL=/tmp/osmium-iso \
+          docker run --rm --privileged -v "$PWD:/iso" -v /mnt:/mnt -e CANAL="${{ inputs.canal || 'stable' }}" -e TRAVAIL=/tmp/osmium-iso \
             archlinux:latest bash /iso/construire.sh
-
+      - name: Essai (démarrage, installation, PC installé)
+        run: docker run --rm --privileged -v /dev:/dev -v "$PWD:/iso:ro" archlinux:latest bash -c 'bash /iso/essais/essai.sh /iso/sortie/*.iso' | grep -v '^IMG '
+        shell: bash -eo pipefail {0}
       - name: Garder l'ISO (7 jours, onglet Actions)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: osmiumos-iso
           path: sortie/
           retention-days: 7
           compression-level: 0
-
-      - name: Découpe si l'ISO dépasse 2 Go (limite des Releases GitHub ; l'artifact, lui, reste entier)
+      - name: Découpe si l'ISO dépasse 2 Go (limite des Releases GitHub)
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          cd sortie
-          sudo chown -R "$USER" .
+          cd sortie; sudo chown -R "$USER" .
           ISO=$(ls *.iso)
           if [ "$(stat -c %s "$ISO")" -gt 2000000000 ]; then
             split -b 1900M -d "$ISO" "$ISO.part"
             echo "ISO découpée : cat $ISO.part* > $ISO" > LISEZMOI-decoupe.txt
             rm "$ISO"
           fi
-          ls -lh
-
       - name: Publier (étiquette v…)
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: sortie/*
-          body_path: sortie/versions.txt
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh release create "$GITHUB_REF_NAME" --title "OsmiumOS $GITHUB_REF_NAME" --notes "Image d'essai et d'installation. Vérification : SHA256SUMS." sortie/*

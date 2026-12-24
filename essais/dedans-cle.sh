@@ -1,0 +1,32 @@
+# Dans la session d'essai (root). Réponses : sortie.txt et images, sur le disque ESSAI
+E=/run/essai; ok() { if eval "$2"; then echo "✓ $1"; else echo "✗ $1"; fi; }
+attendre() { local i; for i in $(seq "$1"); do eval "$2" && return 0; sleep 1; done; return 1; }
+fini() { echo FINI; sync; umount -l $E; sync; systemctl poweroff; exit; }
+H=/home/osmium; RUN=/run/user/1000
+attendre 240 'pgrep -u osmium -x quickshell >/dev/null'; sleep 25
+V=$(ls $RUN/hypr/*/hyprland.lock 2>/dev/null | tail -1); SIG=$(basename "$(dirname "$V")"); W=$(sed -n 2p "$V" 2>/dev/null)
+U() { runuser -u osmium -- env HOME=$H XDG_RUNTIME_DIR=$RUN DBUS_SESSION_BUS_ADDRESS=unix:path=$RUN/bus WAYLAND_DISPLAY=$W HYPRLAND_INSTANCE_SIGNATURE=$SIG "$@"; }
+photo() { U grim -t jpeg -q 75 /tmp/p.jpg && cp /tmp/p.jpg $E/$1.jpg; }
+echo "   démarré en $(systemd-analyze 2>/dev/null | sed -n 's/.*= //p' | head -1), mémoire utilisée : $(free -m | awk '/^Mem/{print $3" Mo sur "$2}')"
+ok "bureau ouvert tout seul (Hyprland, barre, fond)" 'pgrep -u osmium -x Hyprland >/dev/null && pgrep -u osmium -x quickshell >/dev/null && pgrep -u osmium -x swaybg >/dev/null'
+if ! pgrep -u osmium -x Hyprland >/dev/null; then journalctl -b --no-pager -u osmium-live-utilisateur -u sddm | tail -40; journalctl -b --no-pager _UID=1000 | tail -40; fi
+ok "configuration du bureau sans erreur" '[[ -z "$(U hyprctl configerrors | tr -d "[:space:]")" ]]'
+ok "pare-feu actif" 'nft list table inet osmium 2>/dev/null | grep -q "policy drop"'
+ok "aucun service n'écoute le réseau de l'extérieur (SSH…)" '[[ -z "$(ss -Hltn | awk "{print \$4}" | grep -vE "^(127\.|\[::1\])" | grep -v ":1770$")" ]] || { ss -Hltnp; false; }'
+ok "aucun service en échec" '[[ -z "$(systemctl --failed --plain --no-legend)" ]] || { systemctl --failed --plain --no-legend; false; }'
+ok "paquets d'OsmiumOS présents, clé reconnue" '[[ $(pacman -Qq | grep -c ^osmium) -ge 30 ]] && attendre 60 "pacman-key --list-keys AE312E54108CB19ED50129D927D864FC5AEE4A01 >/dev/null 2>&1"'
+ok "aucun code source ni dépôt privé" '[[ ! -e /var/lib/osmium-maj/osmiumos && -z "$(find /usr/share/osmium* /usr/local /etc /var/lib /home -xdev \( -name "*.rs" -o -name .git \) 2>/dev/null)" ]]'
+photo 1-bureau
+U quickshell ipc call installateur ouvrir; sleep 8; photo 2-installateur
+ok "installateur ouvert" 'U hyprctl layers | grep -qi install || U hyprctl clients | grep -qi install || { U hyprctl layers | grep namespace; false; }'
+osmium-installateur disques | head -c 1200; echo
+D=/dev/vda; M=$(cat $E/methode); echo "--- installation sur $D ($M)"
+printf '{"cible":"pc-tout","disque":"%s","methode":"%s","chiffrer":false,"nom":"Lea","identifiant":"lea","mdp":"osmium-essai-2026","nomPc":"pc-de-lea","secours":false}' $D "$M" | osmium-installateur installer; echo
+T0=$SECONDS; dernier=""
+while sleep 5; do
+  S=$(osmium-installateur suivi); L=$(grep -oE '"(etape|pourcent|detail|message)": *("[^"]*"|[0-9.]*)' <<<"$S" | sed 's/.*: *//' | xargs); [[ "${L:0:40}" != "$dernier" ]] && { echo "   $((SECONDS-T0)) s · $L"; dernier="${L:0:40}"; }
+  [[ "$S" =~ \"etat\":\ *\"(fini|echec)\" ]] && break; (( SECONDS-T0 > 2000 )) && break
+done | awk 'NR%4==1 || /installé|échoué|:/'
+S=$(osmium-installateur suivi); ok "installation terminée" '[[ "$S" =~ \"etat\":\ *\"fini\" ]]'
+[[ "$S" =~ \"etat\":\ *\"fini\" ]] || { echo "$S"; tail -n 60 /run/osmium-installateur/journal.txt; }
+fini

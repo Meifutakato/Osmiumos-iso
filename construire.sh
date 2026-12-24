@@ -2,227 +2,114 @@
 # ============================================================
 #  OsmiumOS — fabrique l'image ISO (session d'essai + installation)
 #
-#  Tourne dans un conteneur Arch Linux en root (GitHub Actions, voir .github/workflows/iso.yml),
-#  ou sur un Arch Linux (10 Go libres) :
-#      OSMIUMOS_DIR=/root/osmiumos bash construire.sh
+#  Tout vient de paquets déjà faits : Arch Linux et les paquets signés d'OsmiumOS
+#  (https://github.com/Meifutakato/osmium-depot). Rien n'est compilé, aucun code privé, aucun secret.
 #
-#  Étapes : outils de fabrication → profil (releng d'Arch + OsmiumOS) → paquets AUR → outils Rust
-#  de OsmiumOS → thème → vérification de la configuration Hyprland (Lua) par Hyprland lui-même → ISO
+#  Dans un Arch Linux (ou son conteneur), en root, ~15 Go libres :
+#      bash construire.sh                  canal stable
+#      CANAL=essai bash construire.sh      les nouveautés en avance
+#  Essais automatiques seulement :
+#      PAQUETS_LOCAUX=dossier    paquets pas encore publiés, utilisés à la place de ceux du canal
+#      COMPRESSION=rapide        image plus grosse, faite plus vite
 # ============================================================
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Lance ce script en root."; exit 1; }
-
 ICI="$(cd "$(dirname "$0")" && pwd)"
-OSMIUMOS="${OSMIUMOS_DIR:-$ICI/osmiumos}"            # dépôt principal (outils, thème)
-TRAVAIL="${TRAVAIL:-/tmp/osmium-iso}"               # ~8 Go pendant la fabrication
+TRAVAIL="${TRAVAIL:-/tmp/osmium-iso}"
 SORTIE="${SORTIE:-$ICI/sortie}"
-CONSTRUCTEUR=constructeur                           # makepkg et cargo refusent root
+EMPREINTE=AE312E54108CB19ED50129D927D864FC5AEE4A01      # clé qui signe les paquets d'OsmiumOS
+case "${CANAL:-stable}" in stable) release=paquets ;; essai) release=essai ;; *) echo "CANAL : stable ou essai"; exit 1 ;; esac
+SERVEUR=https://github.com/Meifutakato/osmium-depot/releases/download/$release
 log() { echo -e "\n\e[1;35m[OsmiumOS]\e[0m $*"; }
-[[ -d "$OSMIUMOS/theme-osmiumos" ]] || { echo "Dépôt osmiumos introuvable : $OSMIUMOS (OSMIUMOS_DIR=…)"; exit 1; }
 
 # ------------------------------------------------------------
-log "1/8 Outils de fabrication"
-pacman-key --init >/dev/null 2>&1 && pacman-key --populate archlinux >/dev/null 2>&1 || true
-# multilib (Steam et pilotes 32 bits) : pour vérifier et télécharger les paquets lib32
-sed -i '/^#\[multilib\]/,/^#Include/s/^#//' /etc/pacman.conf
-# Dépôt « osmium » (Osmium Browser, fabriqué par GitHub Actions) : pour vérifier et télécharger ses paquets
-DEPOT_OSMIUM='\n# OsmiumOS — dépôt Osmium Browser (phase7y_navigateur.sh)\n[osmium]\nSigLevel = Optional TrustAll\nServer = https://github.com/Meifutakato/osmium-browser/releases/download/depot\n'
-grep -q '^\[osmium\]' /etc/pacman.conf || printf "$DEPOT_OSMIUM" >> /etc/pacman.conf
-pacman -Syu --noconfirm --needed archiso git base-devel rust sudo hyprland >/dev/null
-id "$CONSTRUCTEUR" >/dev/null 2>&1 || useradd -m "$CONSTRUCTEUR"
-echo "$CONSTRUCTEUR ALL=(ALL) NOPASSWD: /usr/bin/pacman" > /etc/sudoers.d/90-constructeur
-en_constructeur() { sudo -u "$CONSTRUCTEUR" -H "$@"; }
+log "1/5 Outils de fabrication, clé des paquets"
+{ pacman-key --init && pacman-key --populate archlinux; } >/dev/null 2>&1
+pacman -Syu --noconfirm --needed archiso curl >/dev/null
+curl -fsSL -o /tmp/osmiumos.asc "$SERVEUR/osmiumos.asc"
+lue=$(gpg --show-keys --with-colons /tmp/osmiumos.asc 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')
+[[ "$lue" == "$EMPREINTE" ]] || { echo "✗ La clé téléchargée n'est pas celle d'OsmiumOS : arrêt."; exit 1; }
+pacman-key --add /tmp/osmiumos.asc >/dev/null 2>&1; pacman-key --lsign-key "$EMPREINTE" >/dev/null 2>&1
 
 # ------------------------------------------------------------
-log "2/8 Profil : « releng » d'Arch + OsmiumOS"
-rm -rf "$TRAVAIL"
-mkdir -p "$TRAVAIL" "$SORTIE"
-P="$TRAVAIL/profil"
+log "2/5 Profil : « releng » d'Arch + OsmiumOS"
+rm -rf "$TRAVAIL"; mkdir -p "$TRAVAIL" "$SORTIE"
+P="$TRAVAIL/profil"; S="$P/airootfs/etc/systemd/system"
 cp -r /usr/share/archiso/configs/releng "$P"
-# Réseau : NetworkManager (comme OsmiumOS installé) à la place d'iwd / systemd-networkd
-rm -rf "$P/airootfs/etc/systemd/network"
-rm -f "$P"/airootfs/etc/systemd/system/multi-user.target.wants/{iwd,systemd-networkd}.service \
-      "$P"/airootfs/etc/systemd/system/sockets.target.wants/systemd-networkd.socket \
-      "$P"/airootfs/etc/systemd/system/network-online.target.wants/systemd-networkd-wait-online.service
-rm -rf "$P/airootfs/etc/systemd/system/systemd-networkd-wait-online.service.d"
+# Réseau : NetworkManager à la place d'iwd / systemd-networkd
+rm -rf "$P/airootfs/etc/systemd/network" "$S/systemd-networkd-wait-online.service.d"
+rm -f "$S"/multi-user.target.wants/{iwd,systemd-networkd}.service "$S"/sockets.target.wants/systemd-networkd*.socket \
+      "$S"/network-online.target.wants/systemd-networkd-wait-online.service "$S"/dbus-org.freedesktop.network1.service
+# Rien qui écoute le réseau : pas de serveur SSH, pas de configuration à distance (cloud-init)
+rm -rf "$S"/cloud-init.target.wants "$S"/sshd.service.d "$P/airootfs/etc/ssh"
+rm -f "$S"/multi-user.target.wants/{sshd,cloud-init*,hv_*}.service "$S"/sockets.target.wants/sshd*.socket
 # Pas de connexion automatique de root ni du guide d'installation d'Arch
-rm -f "$P/airootfs/etc/systemd/system/getty@tty1.service.d/autologin.conf" "$P/airootfs/root/.automated_script.sh" \
-      "$P/airootfs/root/.zlogin" "$P/airootfs/usr/local/bin/Installation_guide"
+rm -rf "$S/getty@tty1.service.d"
+rm -f "$P/airootfs/root/.automated_script.sh" "$P/airootfs/root/.zlogin" "$P/airootfs/usr/local/bin/Installation_guide"
+sed -i 's|/usr/bin/zsh|/bin/bash|' "$P/airootfs/etc/passwd"
 # Ce qui est propre à OsmiumOS (remplace les fichiers de même nom)
 cp -rT "$ICI/profil" "$P"
-# multilib (Steam) : pour la fabrication, et dans le système de la clé (copié tel quel à l'installation)
+install -Dm644 -t "$P/airootfs/usr/local/share/applications" "$ICI"/applications/*.desktop
+# Dépôts, dans l'image comme dans le système installé (l'installateur les garde)
 sed -i '/^#\[multilib\]/,/^#Include/s/^#//' "$P/pacman.conf"
-# Dépôt « osmium » : dans l'image et dans le système installé (Osmium Browser se met à jour avec pacman -Syu)
-grep -q '^\[osmium\]' "$P/pacman.conf" || printf "$DEPOT_OSMIUM" >> "$P/pacman.conf"
+cat >> "$P/pacman.conf" <<FIN
+
+# OsmiumOS — paquets signés (phase7zb_paquets.sh)
+[osmiumos]
+SigLevel = Required
+Server = $SERVEUR
+# OsmiumOS — fin des paquets signés
+
+# OsmiumOS — dépôt Osmium Browser (phase7y_navigateur.sh)
+[osmium]
+SigLevel = Optional TrustAll
+Server = https://github.com/Meifutakato/osmium-browser/releases/download/depot
+FIN
 install -Dm644 "$P/pacman.conf" "$P/airootfs/etc/pacman.conf"
+if [[ -n "${PAQUETS_LOCAUX:-}" ]]; then     # essais : seulement pour la fabrication, jamais dans l'image
+  mkdir -p "$TRAVAIL/locaux"; cp "$PAQUETS_LOCAUX"/*.pkg.tar.zst "$TRAVAIL/locaux/"
+  repo-add -q "$TRAVAIL/locaux/essai-local.db.tar.gz" "$TRAVAIL"/locaux/*.pkg.tar.zst
+  sed -i "s|^\[core\]|[essai-local]\nSigLevel = Optional TrustAll\nServer = file://$TRAVAIL/locaux\n\n[core]|" "$P/pacman.conf"
+  echo "   paquets d'essai : $(ls "$TRAVAIL/locaux" | grep -c 'pkg.tar.zst$')"
+fi
 # Menus de démarrage : « OsmiumOS » au lieu de « Arch Linux »
-find "$P/efiboot" "$P/syslinux" "$P/grub" -type f \( -name '*.conf' -o -name '*.cfg' \) \
-  -exec sed -i 's/Arch Linux install medium/OsmiumOS (essai et installation)/g; s/Arch Linux/OsmiumOS/g' {} +
+for d in efiboot syslinux grub; do [[ ! -d "$P/$d" ]] || find "$P/$d" -type f \( -name '*.conf' -o -name '*.cfg' \) \
+  -exec sed -i 's/Arch Linux install medium/OsmiumOS (essai et installation)/g; s/Arch Linux/OsmiumOS/g' {} +; done
 
 # ------------------------------------------------------------
-log "3/8 Paquets (dépôts officiels, sinon AUR)"
+log "3/5 Paquets"
 LISTE="$P/packages.x86_64"
-sed -i '/^iwd$/d' "$LISTE"
-mapfile -t VOULUS < <(grep -hv '^\s*\(#\|$\)' "$ICI/paquets.txt" "$ICI/paquets-aur.txt" | sort -u)
-mapfile -t AUR_PERMIS < <(grep -v '^\s*\(#\|$\)' "$ICI/paquets-aur.txt")
-A_FABRIQUER=()
-for p in "${VOULUS[@]}"; do
-  if pacman -Si "$p" >/dev/null 2>&1; then
-    echo "$p" >> "$LISTE"
-  elif printf '%s\n' "${AUR_PERMIS[@]}" | grep -qx "$p"; then
-    A_FABRIQUER+=("$p")
-  else
-    echo "✗ $p : ni dans les dépôts officiels ni dans paquets-aur.txt"; exit 1
-  fi
-done
-if (( ${#A_FABRIQUER[@]} > 0 )); then
-  DEPOT="$TRAVAIL/depot"
-  mkdir -p "$DEPOT"; chown "$CONSTRUCTEUR:" "$DEPOT"
-  for p in "${A_FABRIQUER[@]}"; do
-    echo "   AUR : $p"
-    rm -rf "/home/$CONSTRUCTEUR/aur-$p"
-    en_constructeur git clone -q "https://aur.archlinux.org/$p.git" "/home/$CONSTRUCTEUR/aur-$p"
-    en_constructeur bash -c "cd ~/aur-$p && makepkg -s --noconfirm --needed >/dev/null && cp ./*.pkg.tar.zst '$DEPOT/'"
-    echo "$p" >> "$LISTE"
-  done
-  repo-add -q "$DEPOT/osmiumos-local.db.tar.gz" "$DEPOT"/*.pkg.tar.zst
-  # Pour l'installateur (méthode « Télécharger ») : ces paquets ne sont pas dans les dépôts officiels
-  install -d "$P/airootfs/usr/local/share/osmium-installateur/aur"
-  cp "$DEPOT"/*.pkg.tar.zst "$P/airootfs/usr/local/share/osmium-installateur/aur/"
-  printf '\n[osmiumos-local]\nSigLevel = Optional TrustAll\nServer = file://%s\n' "$DEPOT" >> "$P/pacman.conf"
-fi
-sort -u -o "$LISTE" "$LISTE"
-# Pour l'installateur (méthode « Télécharger ») : les paquets officiels voulus par OsmiumOS
+sed -i -E '/^(iwd|archinstall|cloud-init|hyperv|grml-zsh-config|zsh|irssi|lynx|lftp)$/d' "$LISTE"
+mapfile -t VOULUS < <(grep -hv '^\s*\(#\|$\)' "$ICI/paquets.txt" | sort -u)
+printf '%s\n' "${VOULUS[@]}" >> "$LISTE"; sort -u -o "$LISTE" "$LISTE"
+# Pour l'installateur (méthode « Télécharger »)
 install -d "$P/airootfs/usr/local/share/osmium-installateur"
-for p in "${VOULUS[@]}"; do
-  [[ " ${A_FABRIQUER[*]} " == *" $p "* ]] || echo "$p"
-done > "$P/airootfs/usr/local/share/osmium-installateur/paquets.txt"
-echo "   $(wc -l < "$LISTE") paquets"
+printf '%s\n' "${VOULUS[@]}" > "$P/airootfs/usr/local/share/osmium-installateur/paquets.txt"
+echo "   $(wc -l < "$LISTE") paquets demandés, plus leurs dépendances"
 
 # ------------------------------------------------------------
-log "4/8 Outils Rust de OsmiumOS"
-BIN="$P/airootfs/usr/local/bin"
-CIBLE_CARGO="$TRAVAIL/cargo"
-mkdir -p "$CIBLE_CARGO" "$BIN"; chown -R "$CONSTRUCTEUR:" "$CIBLE_CARGO"
-for crate in "$OSMIUMOS"/osmium-*/; do
-  nom=$(basename "$crate")
-  [[ -f "$crate/Cargo.toml" ]] || continue
-  rm -rf "$CIBLE_CARGO/$nom"; cp -r "$crate" "$CIBLE_CARGO/$nom"; rm -rf "$CIBLE_CARGO/$nom/target"
-  chown -R "$CONSTRUCTEUR:" "$CIBLE_CARGO/$nom"
-  en_constructeur bash -c "cd '$CIBLE_CARGO/$nom' && cargo build --release -q"
-  install -m755 "$CIBLE_CARGO/$nom/target/release/$nom" "$BIN/$nom"
-  echo "   $nom"
+log "4/5 Image ISO (mkarchiso)"
+mkarchiso -v -w "$TRAVAIL/w" -o "$SORTIE" "$P" > "$TRAVAIL/mkarchiso.txt" 2>&1 || { grep -iE 'error|erreur|not found|conflict' "$TRAVAIL/mkarchiso.txt" | head -20; tail -n 30 "$TRAVAIL/mkarchiso.txt"; exit 1; }
+
+# ------------------------------------------------------------
+log "5/5 Vérifications"
+R="$TRAVAIL/w/x86_64/airootfs"; mal=0
+non() { echo "   ✗ $*"; mal=1; }
+# Aucun code source d'OsmiumOS, aucun dépôt, aucun essai oublié
+fuite=$(find "$R" -xdev \( -name '*.rs' -o -name '.git' -o -name Cargo.toml \) -not -path '*/usr/lib/python*' | head -5)
+[[ -z "$fuite" ]] || non "code source dans l'image : $fuite"
+[[ ! -e "$R/var/lib/osmium-maj/osmiumos" ]] || non "copie du dépôt privé dans l'image"
+! grep -q 'essai-local' "$R/etc/pacman.conf" || non "dépôt d'essai dans l'image"
+# Chaque paquet d'OsmiumOS est signé par notre clé
+manque=""
+for o in $(pacman -r "$R" -b "$R/var/lib/pacman" -Qq | grep '^osmium' | grep -v '^osmium-browser'); do
+  [[ -n "${PAQUETS_LOCAUX:-}" ]] && ls "$TRAVAIL/locaux/$o"-[0-9]* >/dev/null 2>&1 && continue
+  [[ "$(LC_ALL=C pacman -r "$R" -b "$R/var/lib/pacman" -Qi "$o")" == *"Validated By"*"Signature"* ]] || manque+=" $o"
 done
-# Anciens noms des outils de jeu
-for ancien in osmium-shadowrecord osmium-reprise osmium-clip-sauve osmium-gameresume; do ln -sf osmium-jeux "$BIN/$ancien"; done
-# Données et fichiers système des outils
-install -Dm644 "$OSMIUMOS/osmium-defender/donnees/attack-reduit.json" "$P/airootfs/usr/local/share/osmium-defender/attack-reduit.json"
-install -Dm644 "$OSMIUMOS/osmium-defender/systeme/osmium-defender.desktop" "$P/airootfs/usr/local/share/applications/osmium-defender.desktop"
-install -Dm644 "$OSMIUMOS/osmium-fichiers/systeme/osmium-fichiers.desktop" "$P/airootfs/usr/local/share/applications/osmium-fichiers.desktop"
-install -Dm644 "$OSMIUMOS/osmium-agenda/systeme/osmium-agenda.desktop" "$P/airootfs/usr/local/share/applications/osmium-agenda.desktop"
-install -Dm440 "$OSMIUMOS/osmium-coffre/systeme/osmium-coffre.sudoers" "$P/airootfs/etc/sudoers.d/osmium-coffre"
-# Gestes à 2 doigts sur les bords du pavé (osmium-gestes) : pour l'utilisateur de la session ouverte
-install -Dm644 "$OSMIUMOS/osmium-gestes/systeme/71-osmium-gestes.rules" "$P/airootfs/etc/udev/rules.d/71-osmium-gestes.rules"
-sed "s/UTILISATEUR/auto/" "$OSMIUMOS/osmium-gestes/systeme/osmium-gestes.service" > "$TRAVAIL/osmium-gestes.service"
-install -Dm644 "$TRAVAIL/osmium-gestes.service" "$P/airootfs/etc/systemd/system/osmium-gestes.service"
-install -d "$P/airootfs/etc/systemd/system/multi-user.target.wants" "$P/airootfs/etc/modules-load.d"
-ln -sf /etc/systemd/system/osmium-gestes.service "$P/airootfs/etc/systemd/system/multi-user.target.wants/osmium-gestes.service"
-echo uinput > "$P/airootfs/etc/modules-load.d/osmium-gestes.conf"
-# Téléphone (osmium-telephone, phase7s) : KDE Connect fermé par le pare-feu sauf le téléphone associé
-sed "s/UTILISATEUR/auto/" "$OSMIUMOS/osmium-telephone/systeme/osmium-telephone.service" > "$TRAVAIL/osmium-telephone.service"
-install -Dm644 "$TRAVAIL/osmium-telephone.service" "$P/airootfs/etc/systemd/system/osmium-telephone.service"
-ln -sf /etc/systemd/system/osmium-telephone.service "$P/airootfs/etc/systemd/system/multi-user.target.wants/osmium-telephone.service"
-printf 'actif=1\nmac=\nip=\n' > "$P/airootfs/etc/osmium-telephone.conf"
-# Mises à jour sans terminal (osmium-maj, phase7v)
-sed "s/UTILISATEUR/auto/" "$OSMIUMOS/osmium-maj/systeme/osmium-maj.service" > "$TRAVAIL/osmium-maj.service"
-install -Dm644 "$TRAVAIL/osmium-maj.service" "$P/airootfs/etc/systemd/system/osmium-maj.service"
-ln -sf /etc/systemd/system/osmium-maj.service "$P/airootfs/etc/systemd/system/multi-user.target.wants/osmium-maj.service"
-install -Dm644 "$OSMIUMOS/osmium-maj/systeme/osmium-maj.desktop" "$P/airootfs/usr/local/share/applications/osmium-maj.desktop"
-# Le dépôt OsmiumOS (GitHub) livré avec le système : la fenêtre Mises à jour y suit les nouveautés.
-# Clone propre (sans la configuration de GitHub Actions, donc sans son jeton), adresse publique de GitHub.
-if [[ -d "$OSMIUMOS/.git" ]]; then
-  DEPOT_MAJ="$P/airootfs/var/lib/osmium-maj/osmiumos"
-  rm -rf "$DEPOT_MAJ"; mkdir -p "$(dirname "$DEPOT_MAJ")"
-  git -c safe.directory='*' clone -q --no-local "$OSMIUMOS" "$DEPOT_MAJ"
-  git -C "$DEPOT_MAJ" remote set-url origin https://github.com/Meifutakato/osmiumos.git
-  printf 'depot=/var/lib/osmium-maj/osmiumos\nsource=https://github.com/Meifutakato/osmiumos.git\n' > "$P/airootfs/etc/osmium-maj.conf"
-  echo "   dépôt OsmiumOS pour les mises à jour : $(git -C "$DEPOT_MAJ" log -1 --format='%h du %cd' --date=format:%d/%m/%Y)"
-fi
-install -d -m700 "$P/airootfs/var/lib/osmium-coffres"
-# Pare-feu (phase7q) : règles nftables chargées au démarrage, module ksmbd désactivé
-install -Dm644 "$OSMIUMOS/systeme-parefeu/nftables.conf" "$P/airootfs/etc/nftables.conf"
-install -d "$P/airootfs/etc/systemd/system/multi-user.target.wants" "$P/airootfs/etc/modprobe.d"
-ln -sf /usr/lib/systemd/system/nftables.service "$P/airootfs/etc/systemd/system/multi-user.target.wants/nftables.service"
-echo "install ksmbd /bin/false   # OsmiumOS (phase7q)" > "$P/airootfs/etc/modprobe.d/osmium-ksmbd.conf"
-# Sélecteur de fichiers des autres applis (Firefox « Parcourir… ») : Osmium Fichiers, par le portail termfilechooser
-install -Dm755 "$OSMIUMOS/osmium-fichiers/systeme/osmium-choisir-fichier" "$P/airootfs/usr/local/bin/osmium-choisir-fichier"
-install -Dm644 /dev/stdin "$P/airootfs/etc/xdg/xdg-desktop-portal-termfilechooser/config" <<'FIN'
-[filechooser]
-cmd=/usr/local/bin/osmium-choisir-fichier
-default_dir=$HOME
-FIN
-install -Dm644 /dev/stdin "$P/airootfs/etc/xdg-desktop-portal/hyprland-portals.conf" <<'FIN'
-# OsmiumOS
-[preferred]
-default=hyprland;gtk
-org.freedesktop.impl.portal.FileChooser=termfilechooser;gtk
-FIN
-install -Dm644 /dev/stdin "$P/airootfs/usr/lib/firefox/defaults/pref/osmiumos-selecteur.js" <<'FIN'
-pref("widget.use-xdg-desktop-portal.file-picker", 1);
-FIN
-# Windows à côté : lecture seule par défaut, aussi pendant l'essai
-install -Dm644 "$OSMIUMOS/osmium-windows/systeme/osmium-windows.service" "$P/airootfs/etc/systemd/system/osmium-windows.service"
-ln -sf /etc/systemd/system/osmium-windows.service "$P/airootfs/etc/systemd/system/multi-user.target.wants/osmium-windows.service"
-install -Dm644 "$OSMIUMOS/osmium-safezone/systeme/osmium-safezone.service" "$P/airootfs/etc/systemd/user/osmium-safezone.service"
-install -Dm644 "$OSMIUMOS/osmium-safezone/systeme/osmium-safezone.timer" "$P/airootfs/etc/systemd/user/osmium-safezone.timer"
-
-# ------------------------------------------------------------
-log "5/8 Thème OsmiumOS (pour chaque nouvel utilisateur : /etc/skel)"
-T="$OSMIUMOS/theme-osmiumos"
-SKEL="$P/airootfs/etc/skel"
-mkdir -p "$SKEL/.config"
-cp -r "$T"/config/* "$SKEL/.config/"
-rm -f "$SKEL/.config/hypr/hyprland.conf"         # Hyprland récent : seulement hyprland.lua
-install -Dm644 "$OSMIUMOS/osmium-defender/systeme/defender.lua" "$SKEL/.config/hypr/modules/defender.lua"
-# Réglages de la machine : vrai PC, effets complets (écrits par osmium-hypr, comme sur OsmiumOS installé)
-HOME="$SKEL" XDG_CONFIG_HOME="$SKEL/.config" "$BIN/osmium-hypr" machine --pc >/dev/null
-HOME="$SKEL" XDG_CONFIG_HOME="$SKEL/.config" "$BIN/osmium-hypr" effets complets >/dev/null
-cat > "$SKEL/.config/hypr/perso.lua" <<'EOF'
--- Tes réglages personnels Hyprland (Lua). OsmiumOS ne touche jamais à ce fichier.
--- Exemples : osmium.lancer("SUPER + B", "firefox") · hl.config({ general = { gaps_out = 8 } })
-EOF
-install -Dm644 "$T/fonds/galaxie-osmium.jpg" "$P/airootfs/usr/share/backgrounds/osmiumos/galaxie-osmium.jpg"
-install -Dm644 "$T/logos/osmiumos.svg" "$P/airootfs/usr/share/pixmaps/osmiumos.svg"
-install -Dm644 "$T/logos/osmiumos.svg" "$P/airootfs/usr/share/icons/hicolor/scalable/apps/osmiumos.svg"
-install -Dm644 "$T/config/quickshell/icones/parametres.svg" "$P/airootfs/usr/share/pixmaps/osmiumos-parametres.svg"
-install -Dm644 "$T/config/quickshell/icones/lecteur.svg" "$P/airootfs/usr/share/pixmaps/osmiumos-lecteur.svg"
-install -d "$P/airootfs/usr/share/sddm/themes/osmiumos"
-install -m644 "$T"/sddm/osmiumos/* "$P/airootfs/usr/share/sddm/themes/osmiumos/"
-cp "$ICI"/applications/*.desktop "$P/airootfs/usr/local/share/applications/"
-
-# ------------------------------------------------------------
-log "6/8 Vérification de la configuration Hyprland (Lua) par Hyprland $(pacman -Q hyprland | cut -d' ' -f2)"
-VERIF=$(mktemp -d /tmp/osmium-verif-XXXXXX)
-cp -r "$SKEL/.config" "$VERIF/"
-mkdir -p "$VERIF/run"; chmod 700 "$VERIF/run"
-chown -R "$CONSTRUCTEUR:" "$VERIF"
-if sudo -u "$CONSTRUCTEUR" env HOME="$VERIF" XDG_CONFIG_HOME="$VERIF/.config" XDG_RUNTIME_DIR="$VERIF/run" \
-     Hyprland --verify-config --config "$VERIF/.config/hypr/hyprland.lua" > "$TRAVAIL/verification.txt" 2>&1; then
-  echo "   ✓ configuration acceptée"
-else
-  echo "   ✗ Hyprland refuse la configuration OsmiumOS :"
-  sed 's/^/     /' "$TRAVAIL/verification.txt" | tail -n 40
-  exit 1
-fi
-rm -rf "$VERIF"
-
-# ------------------------------------------------------------
-log "7/8 Image ISO (mkarchiso, 20 à 40 min)"
-mkarchiso -v -r -w "$TRAVAIL/w" -o "$SORTIE" "$P"
-
-# ------------------------------------------------------------
-log "8/8 Terminé"
-ls -lh "$SORTIE"/*.iso
-( cd "$SORTIE" && sha256sum ./*.iso > SHA256SUMS )
-cp "$TRAVAIL/verification.txt" "$SORTIE/verification-hyprland.txt"
-pacman -Q hyprland quickshell 2>/dev/null > "$SORTIE/versions.txt" || true
+[[ -z "$manque" ]] || non "paquets sans signature :$manque"
+[[ $mal -eq 0 ]] || exit 1
+echo "   ✓ que des paquets, tous signés ; aucun code source"
+pacman -r "$R" -b "$R/var/lib/pacman" -Q > "$SORTIE/versions.txt"
+echo "   système : $(du -shx "$R" | cut -f1), $(wc -l < "$SORTIE/versions.txt") paquets, dont $(grep -c '^osmium' "$SORTIE/versions.txt") d'OsmiumOS"
+rm -rf "$TRAVAIL/w"
+( cd "$SORTIE" && sha256sum ./*.iso > SHA256SUMS && ls -lh ./*.iso )
