@@ -93,23 +93,29 @@ mkarchiso -v -w "$TRAVAIL/w" -o "$SORTIE" "$P" > "$TRAVAIL/mkarchiso.txt" 2>&1 |
 
 # ------------------------------------------------------------
 log "5/5 Vérifications"
+trap 'echo "   ✗ arrêt à la ligne $LINENO"' ERR
 R="$TRAVAIL/w/x86_64/airootfs"; mal=0
 non() { echo "   ✗ $*"; mal=1; }
 # Aucun code source d'OsmiumOS, aucun dépôt, aucun essai oublié
-fuite=$(find "$R" -xdev \( -name '*.rs' -o -name '.git' -o -name Cargo.toml \) -not -path '*/usr/lib/python*' | head -5)
-[[ -z "$fuite" ]] || non "code source dans l'image : $fuite"
+# (les paquets d'Arch ont le droit d'en contenir : on regarde à qui est chaque fichier)
+PQ() { LC_ALL=C pacman -r "$R" -b "$R/var/lib/pacman" "$@"; }
+fuite=""
+while read -r f; do
+  p=$(PQ -Qoq "$f" 2>/dev/null || true); [[ -n "$p" && "$p" != osmium* ]] || fuite+=" ${f#"$R"}"
+done < <(find "$R" -xdev \( -name '*.rs' -o -name '.git' -o -name Cargo.toml \) 2>/dev/null)
+[[ -z "$fuite" ]] || non "code source dans l'image : ${fuite:0:600}"
 [[ ! -e "$R/var/lib/osmium-maj/osmiumos" ]] || non "copie du dépôt privé dans l'image"
 ! grep -q 'essai-local' "$R/etc/pacman.conf" || non "dépôt d'essai dans l'image"
 # Chaque paquet d'OsmiumOS est signé par notre clé
 manque=""
-for o in $(pacman -r "$R" -b "$R/var/lib/pacman" -Qq | grep '^osmium' | grep -v '^osmium-browser'); do
+for o in $(PQ -Qq | grep '^osmium' | grep -v '^osmium-browser'); do
   [[ -n "${PAQUETS_LOCAUX:-}" ]] && ls "$TRAVAIL/locaux/$o"-[0-9]* >/dev/null 2>&1 && continue
-  [[ "$(LC_ALL=C pacman -r "$R" -b "$R/var/lib/pacman" -Qi "$o")" == *"Validated By"*"Signature"* ]] || manque+=" $o"
+  [[ "$(PQ -Qi "$o")" == *"Validated By"*"Signature"* ]] || manque+=" $o"
 done
 [[ -z "$manque" ]] || non "paquets sans signature :$manque"
 [[ $mal -eq 0 ]] || exit 1
 echo "   ✓ que des paquets, tous signés ; aucun code source"
-pacman -r "$R" -b "$R/var/lib/pacman" -Q > "$SORTIE/versions.txt"
+PQ -Q > "$SORTIE/versions.txt"
 echo "   système : $(du -shx "$R" | cut -f1), $(wc -l < "$SORTIE/versions.txt") paquets, dont $(grep -c '^osmium' "$SORTIE/versions.txt") d'OsmiumOS"
 rm -rf "$TRAVAIL/w"
 ( cd "$SORTIE" && sha256sum ./*.iso > SHA256SUMS && ls -lh ./*.iso )
