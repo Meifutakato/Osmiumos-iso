@@ -5,6 +5,7 @@
 #    2. installation sur le disque du PC, par le vrai moteur        (dedans-cle.sh)
 #    3. le PC installé démarre : écran de connexion, bureau, mises à jour (dedans-pc.sh)
 #  L'image n'est pas modifiée : le script d'essai est donné par la machine virtuelle elle-même (SMBIOS).
+#  LOCAUX=dossier : paquets pas encore publiés, pour que la méthode « web » installe les mêmes que l'image
 #  Usage (root, conteneur debian:trixie, /dev/kvm) : bash essais/essai.sh IMAGE.iso [copie|web]
 # ============================================================
 set -uo pipefail
@@ -17,7 +18,7 @@ UNITE=$(printf '[Unit]\nDefaultDependencies=no\nAfter=basic.target\n[Service]\nT
 APPEL=$(printf '[Unit]\nWants=essai.service\n' | base64 -w0)
 tour() {  # nom script minutes [options de qemu…]
   local nom=$1 script=$2 min=$3; shift 3
-  rm -rf $T/d; mkdir -p $T/d; rm -f $T/serie.txt $T/ecran.png; cp "$ICI/$script" $T/d/essai.sh; echo "$METHODE" > $T/d/methode
+  rm -rf $T/d; mkdir -p $T/d; rm -f $T/serie.txt $T/ecran.png; cp "$ICI/$script" $T/d/essai.sh; echo "$METHODE" > $T/d/methode; [[ ! -d "${LOCAUX:-}" ]] || cp -r "$LOCAUX" $T/d/locaux
   rm -f $T/essai.img; truncate -s 300M $T/essai.img; mkfs.ext4 -q -L ESSAI -d $T/d $T/essai.img
   timeout $((min*60)) qemu-system-x86_64 -machine q35,accel=$ACCEL -cpu $CPU -m 4096 -smp "$(nproc)" -no-reboot \
     -drive if=pflash,format=raw,readonly=on,file=$O/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=$T/vars.fd \

@@ -2,6 +2,7 @@
 E=/run/essai; ok() { if eval "$2"; then echo "✓ $1"; else echo "✗ $1"; fi; }
 attendre() { local i; for i in $(seq "$1"); do eval "$2" && return 0; sleep 1; done; return 1; }
 fini() { echo FINI; sync; umount -l $E; sync; systemctl poweroff; exit; }
+sed -i '/^\[essai-local\]/,/^Server/d' /etc/pacman.conf
 H=/home/lea; RUN=/run/user/1000
 attendre 90 '[[ $(systemctl is-active sddm) == active ]] && pgrep -f sddm-greeter >/dev/null'; sleep 8
 ok "démarre du disque, sur l'écran de connexion" '[[ $(findmnt -no FSTYPE /) == btrfs && $(cat /etc/hostname) == pc-de-lea ]] && pgrep -f sddm-greeter >/dev/null'

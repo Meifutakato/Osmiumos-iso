@@ -23,6 +23,10 @@ Q() { U quickshell ipc call installateur "$@" >/dev/null; }
 Q aller 2; Q regler ou pc; Q regler disque /dev/vda; Q regler pcMode tout; sleep 3; photo 3-ou; Q regler nom Lea; Q regler identifiant lea; Q aller 4; sleep 2; photo 4-compte; Q regler confirmation EFFACER; Q aller 5; sleep 2; photo 5-verifier
 ok "installateur ouvert" 'U hyprctl layers | grep -qi install || U hyprctl clients | grep -qi install || { U hyprctl layers | grep namespace; false; }'
 osmium-installateur disques | head -c 400; echo
+if [[ -d $E/locaux ]]; then   # méthode « web » : mêmes paquets que l'image, pas ceux déjà publiés
+  cp -r $E/locaux /tmp/locaux; repo-add -q /tmp/locaux/essai-local.db.tar.gz /tmp/locaux/*.pkg.tar.zst
+  sed -i 's|^\[core\]|[essai-local]\nSigLevel = Optional TrustAll\nServer = file:///tmp/locaux\n\n[core]|' /etc/pacman.conf
+fi
 D=/dev/vda; M=$(cat $E/methode); echo "--- installation sur $D ($M)"
 printf '{"cible":"pc-tout","disque":"%s","methode":"%s","chiffrer":false,"nom":"Lea","identifiant":"lea","mdp":"osmium-essai-2026","nomPc":"pc-de-lea","secours":false}' $D "$M" | osmium-installateur installer; echo
 T0=$SECONDS; dernier=""
