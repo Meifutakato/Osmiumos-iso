@@ -1,7 +1,7 @@
 [Unit]
-Description=OsmiumOS — utilisateur de la session d'essai
-Before=getty@tty1.service systemd-user-sessions.service
-After=systemd-sysusers.service
+Description=OsmiumOS — utilisateur et bureau de la session d'essai
+After=systemd-sysusers.service systemd-tmpfiles-setup.service dbus.service
+Before=display-manager.service
 
 [Service]
 Type=oneshot

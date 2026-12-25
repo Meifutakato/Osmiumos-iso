@@ -83,27 +83,28 @@ Démarre sur la clé (touche F12 ou équivalent au démarrage du PC), essaie le 
 ## Ce qu'il y a dans l'image
 
 - Le bureau OsmiumOS complet, en français, clavier AZERTY : barre, îlot dynamique, menu, Paramètres, gestionnaire de tâches.
-- Les outils OsmiumOS déjà compilés (Store, Fichiers, Defender, Agenda, Link, mises à jour, veille, jeux, SafeZone…).
+- Les outils OsmiumOS (Store, Fichiers, Defender, Agenda, Link, mises à jour, veille, jeux, SafeZone…), en
+  [paquets signés](https://github.com/Meifutakato/osmium-depot) : ils se mettent à jour avec le reste du système.
 - Steam et les pilotes graphiques 32 bits, GameMode, MangoHud.
-- La lecture du texte des captures (pour masquer tes infos perso avant de partager une image).
-- Le dépôt OsmiumOS, pour que la fenêtre Mises à jour suive les nouveautés.
-- Une configuration Hyprland **vérifiée par Hyprland lui-même** pendant la fabrication (`verification-hyprland.txt` à côté de l'ISO).
+- Un pare-feu actif dès le premier démarrage, aucun serveur ouvert.
 - Pas dans l'image (trop lourds, installés ensuite avec Internet) : Wine, Proton, modèles d'IA.
+
+Chaque image publiée a d'abord été essayée dans un PC virtuel : démarrage, installation, puis démarrage du PC installé.
 
 ## Fabriquer soi-même
 
-Sur un Arch Linux, en root, avec ~12 Go libres :
+Sur un Arch Linux, en root, avec ~15 Go libres (rien n'est compilé, tout vient de paquets) :
 ```
 git clone https://github.com/Meifutakato/Osmiumos-iso && cd Osmiumos-iso
-git clone https://github.com/Meifutakato/osmiumos   # privé : accès nécessaire
 bash construire.sh          # → sortie/osmiumos-AAAA.MM.JJ-x86_64.iso
 ```
 
 | Fichier | Rôle |
 |---|---|
-| `construire.sh` | toute la fabrication |
-| `paquets.txt` / `paquets-aur.txt` | paquets de l'image ; ceux absents des dépôts officiels viennent de l'AUR |
+| `construire.sh` | toute la fabrication (`CANAL=essai` : les nouveautés en avance) |
+| `paquets.txt` | paquets de l'image |
 | `profil/` | ce qui change par rapport au profil « releng » d'Arch (session d'essai, langue, réseau) |
 | `applications/` | entrées de menu OsmiumOS |
+| `essais/` | l'essai dans un PC virtuel |
 
 OsmiumOS fonctionne sur les PC x86_64 (Intel et AMD), en démarrage UEFI ou BIOS.

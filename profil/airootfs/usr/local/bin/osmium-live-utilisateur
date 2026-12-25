@@ -1,7 +1,15 @@
 #!/usr/bin/env bash
-# OsmiumOS — crée l'utilisateur « osmium » de la session d'essai (à chaque démarrage de la clé : tout est en mémoire)
+# OsmiumOS — session d'essai : compte « osmium », pare-feu et bureau, à chaque démarrage de la clé (tout est en mémoire)
 id osmium >/dev/null 2>&1 && exit 0
+if [[ -f /usr/share/osmiumos/nftables.conf ]]; then
+  cp /usr/share/osmiumos/nftables.conf /etc/nftables.conf; nft -f /etc/nftables.conf
+fi
 useradd -m -G wheel,video,audio,input,network,storage,gamemode -s /bin/bash -c "OsmiumOS" osmium 2>/dev/null \
   || useradd -m -G wheel,video,audio,input -s /bin/bash -c "OsmiumOS" osmium
+# Un seul gestionnaire de réseau : NetworkManager (le paquet systemd active aussi le sien)
+for u in $(systemctl list-unit-files --no-legend 'systemd-networkd*' | awk '{print $1}'); do systemctl mask --runtime --now "$u" 2>/dev/null; done
+systemctl reset-failed "systemd-networkd*" 2>/dev/null
 passwd -d osmium >/dev/null
-sudo -u osmium xdg-user-dirs-update 2>/dev/null || true
+osmiumos activer osmium || echo "Le bureau n'a pas pu être mis en place (voir ci-dessus)"
+# Activés à l'instant : ils ne partiraient qu'au prochain démarrage
+systemctl start --no-block osmium-maj.service osmium-windows.service
