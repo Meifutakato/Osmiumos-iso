@@ -27,8 +27,14 @@ if [[ -d $E/locaux ]]; then   # méthode « web » : mêmes paquets que l'image,
   cp -r $E/locaux /tmp/locaux; repo-add -q /tmp/locaux/essai-local.db.tar.gz /tmp/locaux/*.pkg.tar.zst
   sed -i 's|^\[core\]|[essai-local]\nSigLevel = Optional TrustAll\nServer = file:///tmp/locaux\n\n[core]|' /etc/pacman.conf
 fi
-D=/dev/vda; M=$(cat $E/methode); echo "--- installation sur $D ($M)"
-printf '{"cible":"pc-tout","disque":"%s","methode":"%s","chiffrer":false,"nom":"Lea","identifiant":"lea","mdp":"osmium-essai-2026","nomPc":"pc-de-lea","secours":false}' $D "$M" | osmium-installateur installer; echo
+D=/dev/vda; M=$(cat $E/methode); CAS=$(cat $E/cas); C=pc-tout; CH=false; FW=false
+case $CAS in
+  cle) C=cle; D=$(realpath /dev/disk/by-id/usb-*CIBLE*:0) ;;
+  chiffre) CH=true ;;
+  windows) C=pc-cote; FW=true ;;
+esac
+echo "--- installation sur $D ($C, $M, chiffré : $CH)"; osmium-installateur disques | grep -oE '"(detail|libreTexte)": *"[^"]*"' | sed 's/^/   /'
+printf '{"cible":"%s","disque":"%s","methode":"%s","chiffrer":%s,"fichiersWindows":%s,"nom":"Lea","identifiant":"lea","mdp":"osmium-essai-2026","nomPc":"pc-de-lea","secours":false}' $C $D "$M" $CH $FW | osmium-installateur installer; echo
 T0=$SECONDS; dernier=""
 while sleep 5; do
   S=$(osmium-installateur suivi); L=$(grep -oE '"(etape|pourcent|detail|message)": *("[^"]*"|[0-9.]*)' <<<"$S" | sed 's/.*: *//' | xargs); [[ "${L:0:40}" != "$dernier" ]] && { echo "   $((SECONDS-T0)) s · $L"; dernier="${L:0:40}"; }

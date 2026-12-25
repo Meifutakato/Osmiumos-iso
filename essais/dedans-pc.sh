@@ -2,10 +2,26 @@
 E=/run/essai; ok() { if eval "$2"; then echo "✓ $1"; else echo "✗ $1"; fi; }
 attendre() { local i; for i in $(seq "$1"); do eval "$2" && return 0; sleep 1; done; return 1; }
 fini() { echo FINI; sync; umount -l $E; sync; systemctl poweroff; exit; }
+echo OSMIUM-DEMARRE > /dev/ttyS0 2>/dev/null; CAS=$(cat $E/cas)
 sed -i '/^\[essai-local\]/,/^Server/d' /etc/pacman.conf
 H=/home/lea; RUN=/run/user/1000
 attendre 90 '[[ $(systemctl is-active sddm) == active ]] && pgrep -f sddm-greeter >/dev/null'; sleep 8
 ok "démarre du disque, sur l'écran de connexion" '[[ $(findmnt -no FSTYPE /) == btrfs && $(cat /etc/hostname) == pc-de-lea ]] && pgrep -f sddm-greeter >/dev/null'
+case $CAS in
+cle)
+  ok "système sur la clé USB, pas sur le PC" '[[ $(lsblk -no TRAN "/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE / | cut -d[ -f1)" | head -1)" | head -1) == usb ]]'
+  ok "disque du PC protégé en écriture" '[[ $(blockdev --getro /dev/vda) == 1 && $(blockdev --getro /dev/vda3) == 1 ]]'
+  ok "rien d'ajouté dans la mémoire de démarrage du PC" '! efibootmgr | grep -qi "OsmiumOS"'
+  ;;
+chiffre)
+  ok "système sur une partition chiffrée (LUKS2)" '[[ $(findmnt -no SOURCE / | cut -d[ -f1) == /dev/mapper/osmium && $(blkid -o value -s TYPE /dev/vda3) == crypto_LUKS ]] && cryptsetup luksDump /dev/vda3 | grep -q "^Version:.*2"'
+  ;;
+windows)
+  ok "démarre par sa propre entrée, Windows toujours au menu" 'efibootmgr | grep -q "OsmiumOS" && grep -q "menuentry \"Windows\"" /boot/grub/grub.cfg && [[ -f /efi/EFI/Microsoft/Boot/bootmgfw.efi && -f /efi/EFI/OsmiumOS/grubx64.efi ]]'
+  ok "fichiers de Windows récupérés, sans les données cachées" '[[ "$(cat "/home/lea/Documents/lettre à mamie.txt")" == "Lettre de Lea" && -s /home/lea/Images/vacances.jpg && $(stat -c %U /home/lea/Images/vacances.jpg) == lea && -z "$(find /home/lea -name cache.bin)" ]] || { ls -lR /home/lea/Documents /home/lea/Images | head; false; }'
+  ok "Windows lisible, mais pas modifiable" 'udisksctl mount -b /dev/vda3 --no-user-interaction >/tmp/ud 2>&1; P=$(findmnt -no TARGET /dev/vda3); [[ -n "$P" && -e "$P/Users/Lea" ]] && ! touch "$P/essai" 2>/dev/null; r=$?; [[ $r == 0 ]] || { cat /tmp/ud; findmnt /dev/vda3; }; umount "$P" 2>/dev/null; [[ $r == 0 ]]'
+  ;;
+esac
 ok "compte créé, mot de passe haché ; root fermé" '[[ $(awk -F: "\$1==\"lea\"{print substr(\$2,1,1)}" /etc/shadow) == "\$" && $(passwd -S root | cut -d" " -f2) == L ]]'
 ok "rien ne reste de la session d'essai" '! id osmium >/dev/null 2>&1 && [[ ! -e /etc/sudoers.d/10-osmium-live && ! -e /etc/sddm.conf.d/20-osmium-essai.conf && ! -e /usr/local/bin/osmium-live-utilisateur && ! -d /home/osmium ]]'
 ok "pare-feu actif" 'nft list table inet osmium 2>/dev/null | grep -q "policy drop" || { systemctl --no-pager status nftables | head -12; ls -l /etc/systemd/system/*.wants/nftables* /etc/nftables.conf; head -4 /etc/nftables.conf; nft -c -f /etc/nftables.conf; false; }'
