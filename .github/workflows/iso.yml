@@ -44,15 +44,19 @@ jobs:
       - name: Découpe si l'ISO dépasse 2 Go (limite des Releases GitHub)
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          cd sortie; sudo chown -R "$USER" .
+          sudo chown -R "$USER" sortie; cd sortie
           ISO=$(ls *.iso)
           if [ "$(stat -c %s "$ISO")" -gt 2000000000 ]; then
-            split -b 1900M -d "$ISO" "$ISO.part"
-            echo "ISO découpée : cat $ISO.part* > $ISO" > LISEZMOI-decoupe.txt
+            # .001, .002 : 7-Zip les réunit à la souris
+            split -b 1900M -d -a 3 --numeric-suffixes=1 "$ISO" "$ISO."
+            cat "$ISO".0?? | cmp - "$ISO"      # réunis, les morceaux redonnent exactement l'image essayée
+            sha256sum "$ISO".0?? >> SHA256SUMS
             rm "$ISO"
           fi
+          ls -l; cat SHA256SUMS
       - name: Publier (étiquette v…)
         if: startsWith(github.ref, 'refs/tags/v')
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
-          gh release create "$GITHUB_REF_NAME" --title "OsmiumOS $GITHUB_REF_NAME" --notes "Image d'essai et d'installation. Vérification : SHA256SUMS." sortie/*
+          test -s "docs/versions/$GITHUB_REF_NAME.md"
+          gh release create "$GITHUB_REF_NAME" --prerelease --title "OsmiumOS $GITHUB_REF_NAME (version d'essai)" --notes-file "docs/versions/$GITHUB_REF_NAME.md" sortie/*

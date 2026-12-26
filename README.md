@@ -67,7 +67,7 @@ propres applis écrites en Rust. Tout se règle à la souris : pas besoin du ter
 
 Écrire l'ISO sur une clé : [Ventoy](https://www.ventoy.net), Rufus (mode « image DD ») ou
 `sudo dd if=osmiumos-….iso of=/dev/sdX bs=4M status=progress oflag=sync`.
-Si l'ISO est découpée (`.part00`, `.part01`) : `cat osmiumos-….iso.part* > osmiumos-….iso`.
+Si l'ISO est découpée (`.001`, `.002`) : 7-Zip › *Combiner les fichiers* sous Windows, `cat osmiumos-….iso.00? > osmiumos.iso` sous Linux.
 
 ## Installer
 
