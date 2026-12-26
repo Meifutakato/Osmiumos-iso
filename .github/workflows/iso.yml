@@ -59,4 +59,8 @@ jobs:
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
           test -s "docs/versions/$GITHUB_REF_NAME.md"
-          gh release create "$GITHUB_REF_NAME" --prerelease --title "OsmiumOS $GITHUB_REF_NAME (version d'essai)" --notes-file "docs/versions/$GITHUB_REF_NAME.md" sortie/*
+          T="OsmiumOS $GITHUB_REF_NAME (version d'essai)"; N="docs/versions/$GITHUB_REF_NAME.md"
+          # La page existe déjà si la version a été créée à la main sur GitHub : on y ajoute l'image et le texte
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --title "$T" --notes-file "$N"
+          gh release upload "$GITHUB_REF_NAME" sortie/* --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease --title "$T" --notes-file "$N"
