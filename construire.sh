@@ -76,10 +76,20 @@ fi
 for d in efiboot syslinux grub; do [[ ! -d "$P/$d" ]] || find "$P/$d" -type f \( -name '*.conf' -o -name '*.cfg' \) \
   -exec sed -i 's/Arch Linux install medium/OsmiumOS (essai et installation)/g; s/Arch Linux/OsmiumOS/g' {} +; done
 
+# Démarreur de la clé : sans démarrage par le réseau, ni pilotes graphiques et leurs micrologiciels (plus de
+# 100 Mo). L'écran marche avec celui du BIOS, puis le vrai pilote arrive de l'image elle-même. Il est en double
+# dans l'ISO (une copie pour l'UEFI) : ce qu'on y gagne compte deux fois.
+D="$P/airootfs/etc/mkinitcpio.conf.d/archiso.conf"
+sed -i -E '/^HOOKS=/{s/ kms\b//; s/ archiso_pxe_[a-z]+//g}' "$D"
+grep -q '^HOOKS=.*\barchiso\b' "$D" && ! grep -qE '^HOOKS=.*(\bkms\b|pxe)' "$D" || { echo "✗ démarreur d'Arch changé : à revoir"; grep HOOKS "$D"; exit 1; }
+echo "   démarreur : $(grep '^HOOKS=' "$D")"
+
 # ------------------------------------------------------------
 log "3/5 Paquets"
 LISTE="$P/packages.x86_64"
 sed -i -E '/^(iwd|archinstall|cloud-init|hyperv|grml-zsh-config|zsh|irssi|lynx|lftp)$/d' "$LISTE"
+# Outils de dépannage en ligne de commande dont OsmiumOS ne se sert pas (restent dans les dépôts d'Arch)
+sed -i -E '/^(vim|clonezilla|nmap|sequoia-sq|openpgp-card-tools|man-pages|man-db|bind|mc|wvdial)$/d' "$LISTE"
 mapfile -t VOULUS < <(grep -hv '^\s*\(#\|$\)' "$ICI/paquets.txt" | sort -u)
 printf '%s\n' "${VOULUS[@]}" >> "$LISTE"; sort -u -o "$LISTE" "$LISTE"
 # Pour l'installateur (méthode « Télécharger »)
@@ -117,5 +127,10 @@ done
 echo "   ✓ que des paquets, tous signés ; aucun code source"
 PQ -Q > "$SORTIE/versions.txt"
 echo "   système : $(du -shx "$R" | cut -f1), $(wc -l < "$SORTIE/versions.txt") paquets, dont $(grep -c '^osmium' "$SORTIE/versions.txt") d'OsmiumOS"
+[[ "$(chroot "$R" fc-match -f '%{family}' sans-serif:lang=fr 2>/dev/null)" != *WenQuanYi* ]] || { echo "   ✗ la police asiatique a pris la place de celle du bureau"; exit 1; }
 rm -rf "$TRAVAIL/w"
 ( cd "$SORTIE" && sha256sum ./*.iso > SHA256SUMS && ls -lh ./*.iso )
+# Une image publiée sur GitHub tient en un seul fichier si elle fait moins de 2 Gio
+ISO=$(ls "$SORTIE"/*.iso); T=$(stat -c %s "$ISO")
+echo "   dans l'image, les plus gros :"; bsdtar -tvf "$ISO" | sort -k5 -rn | awk 'NR<=6{printf "   %7.0f Mo  %s\n",$5/1e6,$9}'
+if [[ $T -lt 2147483648 ]]; then echo "   ✓ un seul fichier : $((T/1000000)) Mo, marge $(((2147483648-T)/1000000)) Mo"; else echo "   ! trop grosse de $(((T-2147483648)/1000000)) Mo pour un seul fichier"; fi

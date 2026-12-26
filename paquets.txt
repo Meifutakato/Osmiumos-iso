@@ -33,7 +33,8 @@ vulkan-icd-loader
 hypridle
 pavucontrol
 btop
-noto-fonts-cjk
+# Chinois, japonais, coréen lisibles partout pour 5 Mo (noto-fonts-cjk, plus jolie, en prend 200)
+wqy-microhei
 
 # ── Captures : masquer les infos perso ──
 tesseract
