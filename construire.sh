@@ -66,6 +66,9 @@ SigLevel = Optional TrustAll
 Server = https://github.com/Meifutakato/osmium-browser/releases/download/depot
 FIN
 install -Dm644 "$P/pacman.conf" "$P/airootfs/etc/pacman.conf"
+# Laissés hors de l'image (200 Mo) : manuels, langues autres que le français et l'anglais, micrologiciels de
+# commutateurs réseau d'entreprise. Seulement pour la fabrication : une mise à jour les remet, si un paquet les amène.
+sed -i '/^\[options\]/a NoExtract = usr/share/doc/* usr/share/man/* usr/share/info/* usr/lib/firmware/mrvl/prestera/* usr/lib/firmware/dpaa2/*\nNoExtract = usr/share/locale/* !usr/share/locale/fr* !usr/share/locale/en* !usr/share/locale/locale.alias' "$P/pacman.conf"
 if [[ -n "${PAQUETS_LOCAUX:-}" ]]; then     # essais : seulement pour la fabrication, jamais dans l'image
   mkdir -p "$TRAVAIL/locaux"; cp "$PAQUETS_LOCAUX"/*.pkg.tar.zst "$TRAVAIL/locaux/"
   repo-add -q "$TRAVAIL/locaux/essai-local.db.tar.gz" "$TRAVAIL"/locaux/*.pkg.tar.zst
@@ -123,6 +126,8 @@ for o in $(PQ -Qq | grep '^osmium' | grep -v '^osmium-browser'); do
   [[ "$(PQ -Qi "$o")" == *"Validated By"*"Signature"* ]] || manque+=" $o"
 done
 [[ -z "$manque" ]] || non "paquets sans signature :$manque"
+[[ -e "$R/usr/share/locale/fr/LC_MESSAGES/pacman.mo" && ! -e "$R/usr/share/locale/de/LC_MESSAGES/pacman.mo" && ! -e "$R/usr/lib/firmware/mrvl/prestera" ]] || non "le tri des langues et des micrologiciels n'a pas marché"
+! grep -q '^NoExtract' "$R/etc/pacman.conf" || non "tri de fabrication resté dans le système"
 [[ $mal -eq 0 ]] || exit 1
 echo "   ✓ que des paquets, tous signés ; aucun code source"
 PQ -Q > "$SORTIE/versions.txt"
