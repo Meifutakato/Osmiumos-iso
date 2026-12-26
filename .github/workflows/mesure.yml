@@ -1,0 +1,14 @@
+name: Mesure de l'image
+on:
+  push:
+    branches: [image-legere]
+    paths: [outils/mesurer.sh, .github/workflows/mesure.yml]
+permissions:
+  contents: read
+jobs:
+  mesure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker run --rm -v "$PWD:/iso:ro" archlinux:latest bash /iso/outils/mesurer.sh
