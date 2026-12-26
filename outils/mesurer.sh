@@ -11,7 +11,7 @@ R=/tmp/racine; mkdir -p $R/db; pacman --config $C -r $R -b $R/db -Sy >/dev/null
 tout() { pacman --config $C -r $R -b $R/db -Sp --noconfirm --print-format '%n %s' - < "$1" 2>/dev/null | sort -u; }
 tout /tmp/liste > /tmp/complet; T=$(awk '{s+=$2}END{print s}' /tmp/complet)
 echo "TOTAL $((T/1000000)) Mo, $(wc -l < /tmp/complet) paquets"
-echo "== les plus gros"; sort -k2 -rn /tmp/complet | head -60 | awk '{printf "%7.1f Mo  %s\n",$2/1e6,$1}'
+echo "== les plus gros"; sort -k2 -rn /tmp/complet | awk 'NR<=60{printf "%7.1f Mo  %s\n",$2/1e6,$1}'
 echo "== gain si on retire le paquet demandé"
 while read -r p; do grep -vx -- "$p" /tmp/liste > /tmp/sans; tout /tmp/sans | awk -v t="$T" -v p="$p" '{s+=$2}END{printf "%7.1f Mo  %s\n",(t-s)/1e6,p}'; done < /tmp/liste | sort -rn | awk '$1>=1.5'
-echo "== dépendances d'osmiumos"; pacman --config $C -r $R -b $R/db -Si osmiumos | grep -E "Depends|Optional" -A40 | head -60
+echo "== dépendances d'osmiumos"; pacman --config $C -r $R -b $R/db -Si osmiumos || true
