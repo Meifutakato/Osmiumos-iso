@@ -77,8 +77,9 @@ tour() {  # nom script minutes [options de qemu…]
   [[ "$nom$CAS" != pcchiffre || ! -s $T/invite.png ]] || cp $T/invite.png $T/r/0-invite.png
   for f in $T/r/*.jpg $T/r/*.png; do [[ -s $f ]] || continue; n="$nom-$(basename "$f")"; i=0; base64 -w 3000 "$f" | while read -r m; do echo "IMG $n $i $m"; i=$((i+1)); done; done
 }
-# virtualbox : le PC virtuel se présente comme VirtualBox, avec la même carte graphique (vmwgfx)
-ECRAN=(-device virtio-vga); [[ $CAS != virtualbox ]] || ECRAN=(-vga vmware -smbios "type=0,vendor=innotek GmbH" -smbios "type=1,manufacturer=innotek GmbH,product=VirtualBox")
+# virtualbox : le PC virtuel se présente comme VirtualBox. Sa carte (-vga vmware) n'est pas reprise : sans la 3D de
+# VirtualBox, que QEMU n'a pas, Hyprland ne s'ouvre pas du tout, même sur la clé (essayé le 30/12/2026)
+ECRAN=(-device virtio-vga); [[ $CAS != virtualbox ]] || ECRAN=(-device virtio-vga -smbios "type=0,vendor=innotek GmbH" -smbios "type=1,manufacturer=innotek GmbH,product=VirtualBox")
 W0=""; [[ $CAS != windows && $CAS != cle ]] || { faux_windows; W0=$(empreinte_windows); echo "faux Windows prêt : $(wc -l <<<"$W0") repères"; }
 USB=(); [[ $CAS != cle ]] || { truncate -s 40G $T/cible.img; USB=(-drive file=$T/cible.img,format=raw,if=none,id=cible,cache=unsafe,discard=unmap -device usb-storage,drive=cible,serial=CIBLE,removable=on); }
 echo "=== 1. la clé d'essai ($CAS, $METHODE)"

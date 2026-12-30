@@ -33,7 +33,8 @@ ok "pare-feu actif" 'nft list table inet osmium 2>/dev/null | grep -q "policy dr
 ok "aucun serveur ouvert (SSH…)" '[[ -z "$(ss -Hltn | awk "{print \$4}" | grep -vE "^(127\.|\[::1\])" | grep -v ":1770$")" ]] || { ss -Hltnp; false; }'
 ok "réseau et mises à jour en marche" 'attendre 30 "[[ \$(systemctl is-active NetworkManager osmium-maj | sort -u) == active ]]"'
 ok "un seul gestionnaire de réseau" '! systemctl is-enabled -q systemd-networkd 2>/dev/null'
-ok "aucun service en échec" '[[ -z "$(systemctl --failed --plain --no-legend)" ]] || { systemctl --failed --plain --no-legend; false; }'
+# vboxservice cherche une vraie VirtualBox ; dans cet essai, le PC ne fait que se présenter comme elle
+ok "aucun service en échec" '[[ -z "$(systemctl --failed --plain --no-legend | grep -v "^vboxservice")" ]] || { systemctl --failed --plain --no-legend | grep -v "^vboxservice"; false; }'
 attendre 40 'curl -sfI --max-time 5 https://archlinux.org >/dev/null'
 ok "listes de paquets relues, signature d'OsmiumOS vérifiée" 'pacman -Sy > /tmp/sy.txt 2>&1 && grep -q "^\[osmiumos\]" /etc/pacman.conf && pacman -Slq osmiumos | grep -qx osmiumos || { tail -5 /tmp/sy.txt; false; }'
 ok "installer un paquet signé marche" 'pacman -Sw --noconfirm osmiumos-keyring > /tmp/sw.txt 2>&1 || { tail -5 /tmp/sw.txt; false; }'

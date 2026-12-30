@@ -16,7 +16,8 @@ ok "polices vues par le système (icônes, textes, émojis)" '[[ "$(fc-match -f 
 ok "pare-feu actif" 'nft list table inet osmium 2>/dev/null | grep -q "policy drop"'
 ok "aucun service n'écoute le réseau de l'extérieur (SSH…)" '[[ -z "$(ss -Hltn | awk "{print \$4}" | grep -vE "^(127\.|\[::1\])" | grep -v ":1770$")" ]] || { ss -Hltnp; false; }'
 ok "un seul gestionnaire de réseau" '! systemctl is-active -q systemd-networkd && systemctl is-active -q NetworkManager || { systemctl --no-pager status systemd-networkd NetworkManager | grep -E "●|Loaded|Active|Trigg"; false; }'
-ok "aucun service en échec" '[[ -z "$(systemctl --failed --plain --no-legend)" ]] || { systemctl --failed --plain --no-legend; false; }'
+# vboxservice cherche une vraie VirtualBox ; dans cet essai, le PC ne fait que se présenter comme elle
+ok "aucun service en échec" '[[ -z "$(systemctl --failed --plain --no-legend | grep -v "^vboxservice")" ]] || { systemctl --failed --plain --no-legend | grep -v "^vboxservice"; false; }'
 ok "paquets d'OsmiumOS présents, clé reconnue" '[[ $(pacman -Qq | grep -c ^osmium) -ge 30 ]] && attendre 60 "pacman-key --list-keys AE312E54108CB19ED50129D927D864FC5AEE4A01 >/dev/null 2>&1"'
 ok "aucun code source ni dépôt privé" '[[ ! -e /var/lib/osmium-maj/osmiumos && -z "$(find /usr/share/osmium* /usr/local /etc /var/lib /home -xdev \( -name "*.rs" -o -name .git \) 2>/dev/null)" ]]'
 photo 1-bureau
