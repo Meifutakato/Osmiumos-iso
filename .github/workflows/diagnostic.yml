@@ -12,9 +12,12 @@ jobs:
           sudo apt-get install -yq squashfs-tools >/dev/null 2>&1; mkdir m s
           sudo mount -o loop,ro iso/*.iso m; F=$(find m -name 'airootfs.*' ! -name '*.sha512' ! -name '*.sig' | head -1); echo "$F"
           sudo mount -o loop,ro "$F" s
-          echo "== fichiers"; ls s/usr/share/fonts s/usr/share/fonts/TTF | head -40
-          for q in "JetBrainsMono Nerd Font" "Symbols Nerd Font" "Inter" "Noto Sans"; do echo "demande $q →"; sudo chroot s fc-match -f '   %{family} | %{file}\n' "$q"; done
-          echo "== familles nerd"; sudo chroot s fc-list : family | grep -i nerd | sort -u | head -20
-          echo "== qui sait dessiner la maison f015, la loupe f002, le reglage f013"
-          for c in f015 f002 f013 f0c3 e000; do echo "$c : $(sudo chroot s fc-list ":charset=$c" family | sort -u | head -5 | xargs -d '\n')"; done
-          echo "== config"; ls -l s/etc/fonts/conf.d | grep -iE "nerd|osmium|wqy|symbol"; sudo find s/etc/skel s/usr/share/osmiumos -path '*fontconfig*' | head
+          mkdir h w t; sudo mount -t tmpfs t t; sudo mkdir t/h t/w; sudo mount -t overlay o -o lowerdir=s,upperdir=t/h,workdir=t/w w
+          q() { for q in "JetBrainsMono Nerd Font" "Inter" "Noto Color Emoji"; do echo "   $q → $(sudo chroot w fc-match -f '%{family}' "$q")"; done; echo "   polices vues : $(sudo chroot w fc-list | wc -l)"; }
+          echo "== dates"; stat -c '%y %n' s/usr/share/fonts s/usr/share/fonts/* s/var/cache/fontconfig; ls -l --time-style=full-iso s/var/cache/fontconfig | head -30; echo "caches $(ls s/var/cache/fontconfig | wc -l)"
+          echo "== A. telle quelle"; q
+          echo "== bavard"; sudo chroot w env FC_DEBUG=16 fc-match Inter 2>&1 | head -40
+          echo "== B. liste refaite (fc-cache -r)"; sudo chroot w fc-cache -r; q
+          echo "== C. sans liste"; sudo rm -rf w/var/cache/fontconfig/*; q
+          echo "== mkarchiso"; docker run --rm archlinux:latest bash -c 'pacman -Sy --noconfirm archiso >/dev/null 2>&1; grep -nE "SOURCE_DATE_EPOCH|fc-cache|fontconfig|all-time|touch|customize_airootfs|_cleanup_pacstrap" /usr/bin/mkarchiso; sed -n "/^_cleanup_pacstrap_dir()/,/^}/p" /usr/bin/mkarchiso; grep -nE "fc-cache|fontconfig" -r /usr/share/libalpm/hooks'
+          cat s/usr/share/libalpm/hooks/*fontconfig*.hook s/usr/share/libalpm/hooks/*font* | sort -u
