@@ -8,6 +8,7 @@
 #  LOCAUX=dossier : paquets pas encore publiés, pour que la méthode « web » installe les mêmes que l'image
 #  Usage (root, conteneur debian:trixie, /dev/kvm) : bash essais/essai.sh IMAGE.iso [copie|web] [tout|cle|chiffre|windows]
 #    tout : tout le disque du PC · cle : sur une clé USB, dans un PC avec Windows, puis branchée sur ce PC
+#    virtualbox : comme « tout », dans un PC qui se présente comme VirtualBox
 #    chiffre : disque chiffré, mot de passe tapé au démarrage · windows : à côté de Windows (faux Windows, vraies partitions)
 # ============================================================
 set -uo pipefail
@@ -63,7 +64,7 @@ tour() {  # nom script minutes [options de qemu…]
     -device qemu-xhci -drive file=$T/essai.img,format=raw,if=none,id=e -device usb-storage,drive=e,removable=on \
     -smbios "type=11,value=io.systemd.credential.binary:systemd.extra-unit.essai.service=$UNITE" \
     -smbios "type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target=$APPEL" \
-    -device virtio-vga -device usb-tablet -nic user,model=virtio-net-pci -serial file:$T/serie.txt -monitor unix:$T/mon,server,nowait -display none "$@" &
+    "${ECRAN[@]}" -device usb-tablet -nic user,model=virtio-net-pci -serial file:$T/serie.txt -monitor unix:$T/mon,server,nowait -display none "$@" &
   local q=$!; [[ "$nom$CAS" != pcchiffre ]] || taper_mot_de_passe &
   [[ "$nom" != pc ]] || taper_connexion &
   # Une image de l'écran toutes les 30 s : si rien ne démarre, on voit où ça s'arrête
@@ -76,6 +77,8 @@ tour() {  # nom script minutes [options de qemu…]
   [[ "$nom$CAS" != pcchiffre || ! -s $T/invite.png ]] || cp $T/invite.png $T/r/0-invite.png
   for f in $T/r/*.jpg $T/r/*.png; do [[ -s $f ]] || continue; n="$nom-$(basename "$f")"; i=0; base64 -w 3000 "$f" | while read -r m; do echo "IMG $n $i $m"; i=$((i+1)); done; done
 }
+# virtualbox : le PC virtuel se présente comme VirtualBox, avec la même carte graphique (vmwgfx)
+ECRAN=(-device virtio-vga); [[ $CAS != virtualbox ]] || ECRAN=(-vga vmware -smbios "type=0,vendor=innotek GmbH" -smbios "type=1,manufacturer=innotek GmbH,product=VirtualBox")
 W0=""; [[ $CAS != windows && $CAS != cle ]] || { faux_windows; W0=$(empreinte_windows); echo "faux Windows prêt : $(wc -l <<<"$W0") repères"; }
 USB=(); [[ $CAS != cle ]] || { truncate -s 40G $T/cible.img; USB=(-drive file=$T/cible.img,format=raw,if=none,id=cible,cache=unsafe,discard=unmap -device usb-storage,drive=cible,serial=CIBLE,removable=on); }
 echo "=== 1. la clé d'essai ($CAS, $METHODE)"

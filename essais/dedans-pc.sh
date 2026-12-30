@@ -16,6 +16,9 @@ cle)
 chiffre)
   ok "système sur une partition chiffrée (LUKS2)" '[[ $(findmnt -no SOURCE / | cut -d[ -f1) == /dev/mapper/osmium && $(blkid -o value -s TYPE /dev/vda3) == crypto_LUKS ]] && cryptsetup luksDump /dev/vda3 | grep -q "^Version:.*2"'
   ;;
+virtualbox)
+  ok "VirtualBox reconnu pendant l'installation, affichage réglé pour lui" '[[ $(systemd-detect-virt) == oracle ]] && grep -q "vm=oui" /home/lea/.config/hypr/machine/10-machine.lua || { systemd-detect-virt; head -5 /home/lea/.config/hypr/machine/10-machine.lua; false; }'
+  ;;
 windows)
   ok "démarre par sa propre entrée, Windows toujours au menu" 'efibootmgr | grep -q "OsmiumOS" && grep -q "menuentry \"Windows\"" /boot/grub/grub.cfg && [[ -f /efi/EFI/Microsoft/Boot/bootmgfw.efi && -f /efi/EFI/OsmiumOS/grubx64.efi ]]'
   ok "fichiers de Windows récupérés, sans les données cachées" '[[ "$(cat "/home/lea/Documents/lettre à mamie.txt")" == "Lettre de Lea" && -s /home/lea/Images/vacances.jpg && $(stat -c %U /home/lea/Images/vacances.jpg) == lea && -z "$(find /home/lea -name cache.bin)" ]] || { ls -lR /home/lea/Documents /home/lea/Images | head; false; }'

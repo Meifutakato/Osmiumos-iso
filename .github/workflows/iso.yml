@@ -34,6 +34,9 @@ jobs:
       - name: Essai (démarrage, installation, PC installé)
         run: docker run --rm --privileged -v /dev:/dev -v "$PWD:/iso:ro" debian:trixie bash -c 'bash /iso/essais/essai.sh /iso/sortie/*.iso' | grep -v '^IMG '
         shell: bash -eo pipefail {0}
+      - name: Essai comme dans VirtualBox
+        run: docker run --rm --privileged -v /dev:/dev -v "$PWD:/iso:ro" debian:trixie bash -c 'bash /iso/essais/essai.sh /iso/sortie/*.iso copie virtualbox' | grep -v '^IMG '
+        shell: bash -eo pipefail {0}
       - name: Garder l'ISO (7 jours, onglet Actions)
         uses: actions/upload-artifact@v5
         with:
