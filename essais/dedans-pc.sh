@@ -32,7 +32,9 @@ ok "aucun service en échec" '[[ -z "$(systemctl --failed --plain --no-legend)" 
 attendre 40 'curl -sfI --max-time 5 https://archlinux.org >/dev/null'
 ok "listes de paquets relues, signature d'OsmiumOS vérifiée" 'pacman -Sy > /tmp/sy.txt 2>&1 && grep -q "^\[osmiumos\]" /etc/pacman.conf && pacman -Slq osmiumos | grep -qx osmiumos || { tail -5 /tmp/sy.txt; false; }'
 ok "installer un paquet signé marche" 'pacman -Sw --noconfirm osmiumos-keyring > /tmp/sw.txt 2>&1 || { tail -5 /tmp/sw.txt; false; }'
-ok "tous les dépôts exigent une signature" '[[ -z "$(for d in $(pacman-conf --repo-list); do pacman-conf --repo="$d" SigLevel | grep -qx PackageRequired || echo "$d"; pacman-conf --repo="$d" SigLevel | grep -E "^Package(Never|Optional|TrustAll)$"; done)" ]] || { for d in $(pacman-conf --repo-list); do echo "$d : $(pacman-conf --repo="$d" SigLevel | xargs)"; done; false; }'
+# Un dépôt sans réglage propre suit la règle générale
+regle() { local r; r=$(pacman-conf --repo="$1" SigLevel); echo ${r:-$(pacman-conf SigLevel)}; }
+ok "tous les dépôts exigent une signature" '[[ -z "$(for d in $(pacman-conf --repo-list); do r=" $(regle "$d") "; [[ "$r" == *" PackageRequired "* && "$r" != *" PackageTrustAll "* ]] || echo "$d"; done)" ]] || { for d in $(pacman-conf --repo-list); do echo "$d : $(regle "$d")"; done; false; }'
 ok "aucun paquet installé sans signature" '[[ -z "$(LC_ALL=C pacman -Qi | awk -F": " "/^Name/{n=\$2} /^Validated By/ && \$2 !~ /Signature/{print n}")" ]] || { LC_ALL=C pacman -Qi | awk -F": " "/^Name/{n=\$2} /^Validated By/ && \$2 !~ /Signature/{print n, \$2}" | head; false; }'
 ok "tout vient des dépôts, rien d'étranger" '[[ -z "$(pacman -Qmq)" ]] || { pacman -Qm; false; }'
 ok "aucune dépendance manquante" '[[ -z "$(LC_ALL=C pacman -Dk 2>&1 | grep -v "^No database errors")" ]] || { pacman -Dk 2>&1 | head; false; }'
