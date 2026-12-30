@@ -59,11 +59,6 @@ cat >> "$P/pacman.conf" <<FIN
 SigLevel = Required
 Server = $SERVEUR
 # OsmiumOS — fin des paquets signés
-
-# OsmiumOS — dépôt Osmium Browser (phase7y_navigateur.sh)
-[osmium]
-SigLevel = Optional TrustAll
-Server = https://github.com/Meifutakato/osmium-browser/releases/download/depot
 FIN
 install -Dm644 "$P/pacman.conf" "$P/airootfs/etc/pacman.conf"
 # Laissés hors de l'image (200 Mo) : manuels, langues autres que le français et l'anglais, micrologiciels de
@@ -119,9 +114,13 @@ done < <(find "$R" -xdev \( -name '*.rs' -o -name '.git' -o -name Cargo.toml \) 
 [[ -z "$fuite" ]] || non "code source dans l'image : ${fuite:0:600}"
 [[ ! -e "$R/var/lib/osmium-maj/osmiumos" ]] || non "copie du dépôt privé dans l'image"
 ! grep -q 'essai-local' "$R/etc/pacman.conf" || non "dépôt d'essai dans l'image"
+# Aucun dépôt sans signature obligatoire, dans la clé comme dans le PC installé ; rien des projets personnels
+! grep -qE '^[[:space:]]*SigLevel.*(Never|TrustAll|Optional TrustAll)' "$R/etc/pacman.conf" || non "dépôt sans signature obligatoire"
+! PQ -Qq | grep -qE '^osmium-(browser|finance)' || non "projet personnel dans l'image"
+[[ -e "$R/usr/share/applications/firefox.desktop" ]] || non "pas de navigateur"
 # Chaque paquet d'OsmiumOS est signé par notre clé
 manque=""
-for o in $(PQ -Qq | grep '^osmium' | grep -v '^osmium-browser'); do
+for o in $(PQ -Qq | grep '^osmium'); do
   [[ -n "${PAQUETS_LOCAUX:-}" ]] && ls "$TRAVAIL/locaux/$o"-[0-9]* >/dev/null 2>&1 && continue
   [[ "$(PQ -Qi "$o")" == *"Validated By"*"Signature"* ]] || manque+=" $o"
 done

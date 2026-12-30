@@ -6,8 +6,9 @@
 # ── OsmiumOS (paquets signés) ──
 osmiumos
 osmium-installateur
-# Navigateur d'OsmiumOS (moteur Servo) : dépôt « osmium »
-osmium-browser-bin
+# Navigateur (Mozilla, paquet d'Arch) et sa traduction
+firefox
+firefox-i18n-fr
 
 # ── Système ──
 btrfs-progs
