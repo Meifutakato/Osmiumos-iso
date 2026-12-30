@@ -11,6 +11,8 @@ echo "   mémoire utilisée : $(free -m | awk '/^Mem/{print $3" Mo sur "$2}')"
 ok "bureau ouvert tout seul (Hyprland, barre, fond)" 'pgrep -u osmium -x Hyprland >/dev/null && pgrep -u osmium -x quickshell >/dev/null && pgrep -u osmium -x swaybg >/dev/null'
 if ! pgrep -u osmium -x Hyprland >/dev/null; then journalctl -b --no-pager -u osmium-live-utilisateur -u sddm | tail -40; journalctl -b --no-pager _UID=1000 | tail -40; fi
 ok "configuration du bureau sans erreur" '[[ -z "$(U hyprctl configerrors | tr -d "[:space:]")" ]]'
+# Les icônes du bureau sont des lettres de cette police : sans elle, des rectangles vides partout
+ok "polices vues par le système (icônes, textes, émojis)" '[[ "$(fc-match -f "%{family}" "JetBrainsMono Nerd Font")" == *JetBrainsMono* && "$(fc-match -f "%{family}" Inter)" == Inter* && "$(fc-match -f "%{family}" "Noto Sans")" == "Noto Sans"* && "$(fc-match -f "%{family}" "Noto Color Emoji")" == *Emoji* && -n "$(fc-list ":charset=f013" family)" ]] || { echo "   $(fc-list | wc -l) polices vues"; false; }'
 ok "pare-feu actif" 'nft list table inet osmium 2>/dev/null | grep -q "policy drop"'
 ok "aucun service n'écoute le réseau de l'extérieur (SSH…)" '[[ -z "$(ss -Hltn | awk "{print \$4}" | grep -vE "^(127\.|\[::1\])" | grep -v ":1770$")" ]] || { ss -Hltnp; false; }'
 ok "un seul gestionnaire de réseau" '! systemctl is-active -q systemd-networkd && systemctl is-active -q NetworkManager || { systemctl --no-pager status systemd-networkd NetworkManager | grep -E "●|Loaded|Active|Trigg"; false; }'
