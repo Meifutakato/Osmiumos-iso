@@ -32,6 +32,11 @@ ok "aucun service en échec" '[[ -z "$(systemctl --failed --plain --no-legend)" 
 attendre 40 'curl -sfI --max-time 5 https://archlinux.org >/dev/null'
 ok "listes de paquets relues, signature d'OsmiumOS vérifiée" 'pacman -Sy > /tmp/sy.txt 2>&1 && grep -q "^\[osmiumos\]" /etc/pacman.conf && pacman -Slq osmiumos | grep -qx osmiumos || { tail -5 /tmp/sy.txt; false; }'
 ok "installer un paquet signé marche" 'pacman -Sw --noconfirm osmiumos-keyring > /tmp/sw.txt 2>&1 || { tail -5 /tmp/sw.txt; false; }'
+# Un dépôt sans réglage propre suit la règle générale
+regle() { local r; r=$(pacman-conf --repo="$1" SigLevel); echo ${r:-$(pacman-conf SigLevel)}; }
+ok "tous les dépôts exigent une signature" '[[ -z "$(for d in $(pacman-conf --repo-list); do r=" $(regle "$d") "; [[ "$r" == *" PackageRequired "* && "$r" != *" PackageTrustAll "* ]] || echo "$d"; done)" ]] || { for d in $(pacman-conf --repo-list); do echo "$d : $(regle "$d")"; done; false; }'
+ok "aucun paquet installé sans signature" '[[ -z "$(LC_ALL=C pacman -Qi | awk -F": " "/^Name/{n=\$2} /^Validated By/ && \$2 !~ /Signature/{print n}")" ]] || { LC_ALL=C pacman -Qi | awk -F": " "/^Name/{n=\$2} /^Validated By/ && \$2 !~ /Signature/{print n, \$2}" | head; false; }'
+ok "tout vient des dépôts, rien d'étranger" '[[ -z "$(pacman -Qmq)" ]] || { pacman -Qm; false; }'
 ok "aucune dépendance manquante" '[[ -z "$(LC_ALL=C pacman -Dk 2>&1 | grep -v "^No database errors")" ]] || { pacman -Dk 2>&1 | head; false; }'
 ok "point de restauration de départ" 'snapper --no-dbus list | grep -q "Installation"'
 # Ouvrir la session comme après avoir tapé le mot de passe
@@ -43,5 +48,8 @@ ok "bureau de Léa ouvert (Hyprland, barre, fond)" 'pgrep -u lea -x Hyprland >/d
 ok "configuration du bureau sans erreur" '[[ -z "$(U hyprctl configerrors | tr -d "[:space:]")" ]]'
 ok "gardien des téléchargements en marche" '[[ $(U systemctl --user is-active osmium-gardien) == active ]]'
 U grim -t jpeg -q 75 /tmp/p.jpg && cp /tmp/p.jpg $E/1-bureau.jpg
+U xdg-open https://archlinux.org >/dev/null 2>&1 & attendre 60 'U hyprctl clients | grep -qi "class: *\(org.mozilla.\)\?firefox"'; sleep 12
+ok "un lien s'ouvre dans Firefox" 'U hyprctl clients | grep -qi "class:.*firefox" || { U hyprctl clients | grep class; U xdg-settings get default-web-browser; false; }'
+U grim -t jpeg -q 75 /tmp/p.jpg && cp /tmp/p.jpg $E/2-navigateur.jpg
 echo "   place prise : $(df -h --output=used / | tail -1 | xargs), mémoire : $(free -m | awk '/^Mem/{print $3" Mo"}')"
 fini
