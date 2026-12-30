@@ -47,6 +47,12 @@ taper_mot_de_passe() {
     { for k in $MDP_TOUCHES; do echo "sendkey $k"; done; echo "sendkey ret"; } | moniteur
   done
 }
+# Écran de connexion du PC installé : les mêmes touches, une fois qu'il le demande
+taper_connexion() {
+  local i k; for i in $(seq 300); do sleep 2; grep -aq OSMIUM-CONNEXION $T/serie.txt 2>/dev/null && break; done
+  sleep 3; { for k in $MDP_TOUCHES; do echo "sendkey $k"; done; } | moniteur
+  printf 'screendump %s -f png\nsendkey ret\n' $T/connexion.png | moniteur; echo "   mot de passe tapé à l'écran de connexion"
+}
 tour() {  # nom script minutes [options de qemu…]
   local nom=$1 script=$2 min=$3; shift 3
   rm -rf $T/d; mkdir -p $T/d; rm -f $T/serie.txt $T/ecran.png; cp "$ICI/$script" $T/d/essai.sh; echo "$METHODE" > $T/d/methode; echo "$CAS" > $T/d/cas; [[ ! -d "${LOCAUX:-}" ]] || cp -r "$LOCAUX" $T/d/locaux
@@ -59,6 +65,7 @@ tour() {  # nom script minutes [options de qemu…]
     -smbios "type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target=$APPEL" \
     -device virtio-vga -device usb-tablet -nic user,model=virtio-net-pci -serial file:$T/serie.txt -monitor unix:$T/mon,server,nowait -display none "$@" &
   local q=$!; [[ "$nom$CAS" != pcchiffre ]] || taper_mot_de_passe &
+  [[ "$nom" != pc ]] || taper_connexion &
   # Une image de l'écran toutes les 30 s : si rien ne démarre, on voit où ça s'arrête
   while kill -0 $q 2>/dev/null; do sleep 30; printf 'screendump %s -f png\n' $T/ecran.png | timeout 3 python3 -c 'import socket,sys,time; s=socket.socket(socket.AF_UNIX); s.connect("'$T'/mon"); s.sendall(sys.stdin.buffer.read()); time.sleep(1)' 2>/dev/null; done
   wait $q; echo "   (arrêt de la machine : $?)"

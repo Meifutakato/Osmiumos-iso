@@ -41,8 +41,11 @@ ok "aucun paquet installé sans signature" '[[ -z "$(LC_ALL=C pacman -Qi | awk -
 ok "tout vient des dépôts, rien d'étranger" '[[ -z "$(pacman -Qmq)" ]] || { pacman -Qm; false; }'
 ok "aucune dépendance manquante" '[[ -z "$(LC_ALL=C pacman -Dk 2>&1 | grep -v "^No database errors")" ]] || { pacman -Dk 2>&1 | head; false; }'
 ok "point de restauration de départ" 'snapper --no-dbus list | grep -q "Installation"'
-# Ouvrir la session comme après avoir tapé le mot de passe
-printf '[Autologin]\nUser=lea\nSession=osmiumos\n' > /etc/sddm.conf.d/99-essai.conf; systemctl restart sddm
+# Vraies touches d'un clavier AZERTY, tapées par la machine virtuelle (essai.sh, taper_connexion)
+echo OSMIUM-CONNEXION > /dev/ttyS0; attendre 100 'pgrep -u lea -x Hyprland >/dev/null'
+ok "connexion en tapant le mot de passe sur un clavier AZERTY" 'pgrep -u lea -x Hyprland >/dev/null || { grep -h XkbLayout /etc/X11/xorg.conf.d/* 2>/dev/null; journalctl -b --no-pager -u sddm | tail -8; false; }'
+# Sinon, l'ouvrir quand même pour la suite
+pgrep -u lea -x Hyprland >/dev/null || { printf '[Autologin]\nUser=lea\nSession=osmiumos\n' > /etc/sddm.conf.d/99-essai.conf; systemctl restart sddm; }
 attendre 120 'pgrep -u lea -x quickshell >/dev/null'; sleep 25
 V=$(ls $RUN/hypr/*/hyprland.lock 2>/dev/null | tail -1); SIG=$(basename "$(dirname "$V")"); W=$(sed -n 2p "$V" 2>/dev/null)
 U() { runuser -u lea -- env HOME=$H XDG_RUNTIME_DIR=$RUN DBUS_SESSION_BUS_ADDRESS=unix:path=$RUN/bus WAYLAND_DISPLAY=$W HYPRLAND_INSTANCE_SIGNATURE=$SIG "$@"; }
