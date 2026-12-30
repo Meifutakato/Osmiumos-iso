@@ -1,0 +1,13 @@
+# remove from airootfs!
+# La fabrication donne la même date à tous les dossiers : la liste des polices faite au début (24 polices) passait
+# pour bonne à la fin (857). Elle est refaite entièrement, une fois tous les paquets posés.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/share/fonts/*
+
+[Action]
+Description = Liste des polices refaite pour l'image...
+When = PostTransaction
+Exec = /bin/sh -c "for f in fc-cache fc-cache-32; do command -v $f >/dev/null && $f -rs; done; true"
