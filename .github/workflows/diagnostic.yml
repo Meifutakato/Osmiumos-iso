@@ -1,0 +1,20 @@
+name: Diagnostic icones
+on: {push: {branches: [diagnostic-icones]}}
+permissions: {contents: read, actions: read}
+jobs:
+  voir:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {name: osmiumos-iso, path: iso, run-id: 52720191473, github-token: "${{ github.token }}"}
+      - run: |
+          grep -iE "nerd|font|jetbrains|quickshell|hyprland |mesa |papirus" iso/versions.txt
+          sudo apt-get install -yq squashfs-tools >/dev/null 2>&1; mkdir m s
+          sudo mount -o loop,ro iso/*.iso m; F=$(find m -name 'airootfs.*' ! -name '*.sha512' ! -name '*.sig' | head -1); echo "$F"
+          sudo mount -o loop,ro "$F" s
+          echo "== fichiers"; ls s/usr/share/fonts s/usr/share/fonts/TTF | head -40
+          for q in "JetBrainsMono Nerd Font" "Symbols Nerd Font" "Inter" "Noto Sans"; do echo "demande $q →"; sudo chroot s fc-match -f '   %{family} | %{file}\n' "$q"; done
+          echo "== familles nerd"; sudo chroot s fc-list : family | grep -i nerd | sort -u | head -20
+          echo "== qui sait dessiner la maison f015, la loupe f002, le reglage f013"
+          for c in f015 f002 f013 f0c3 e000; do echo "$c : $(sudo chroot s fc-list ":charset=$c" family | sort -u | head -5 | xargs -d '\n')"; done
+          echo "== config"; ls -l s/etc/fonts/conf.d | grep -iE "nerd|osmium|wqy|symbol"; sudo find s/etc/skel s/usr/share/osmiumos -path '*fontconfig*' | head
