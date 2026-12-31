@@ -16,6 +16,10 @@ cle)
 chiffre)
   ok "système sur une partition chiffrée (LUKS2)" '[[ $(findmnt -no SOURCE / | cut -d[ -f1) == /dev/mapper/osmium && $(blkid -o value -s TYPE /dev/vda3) == crypto_LUKS ]] && cryptsetup luksDump /dev/vda3 | grep -q "^Version:.*2"'
   ;;
+virtualbox)
+  ok "clavier choisi partout : console, connexion, bureau" 'grep -qx XKBLAYOUT=us /etc/vconsole.conf && grep -q "\"us\"" /etc/X11/xorg.conf.d/00-keyboard.conf && grep -q "kb_layout = \"us\"" /home/lea/.config/hypr/machine/15-clavier.lua || { cat /etc/vconsole.conf /etc/X11/xorg.conf.d/00-keyboard.conf /home/lea/.config/hypr/machine/15-clavier.lua; false; }'
+  ok "VirtualBox reconnu pendant l'installation, affichage réglé pour lui" '[[ $(systemd-detect-virt) == oracle ]] && grep -q "vm=oui" /home/lea/.config/hypr/machine/10-machine.lua || { systemd-detect-virt; head -5 /home/lea/.config/hypr/machine/10-machine.lua; false; }'
+  ;;
 windows)
   ok "démarre par sa propre entrée, Windows toujours au menu" 'efibootmgr | grep -q "OsmiumOS" && grep -q "menuentry \"Windows\"" /boot/grub/grub.cfg && [[ -f /efi/EFI/Microsoft/Boot/bootmgfw.efi && -f /efi/EFI/OsmiumOS/grubx64.efi ]]'
   ok "fichiers de Windows récupérés, sans les données cachées" '[[ "$(cat "/home/lea/Documents/lettre à mamie.txt")" == "Lettre de Lea" && -s /home/lea/Images/vacances.jpg && $(stat -c %U /home/lea/Images/vacances.jpg) == lea && -z "$(find /home/lea -name cache.bin)" ]] || { ls -lR /home/lea/Documents /home/lea/Images | head; false; }'
@@ -30,7 +34,8 @@ ok "pare-feu actif" 'nft list table inet osmium 2>/dev/null | grep -q "policy dr
 ok "aucun serveur ouvert (SSH…)" '[[ -z "$(ss -Hltn | awk "{print \$4}" | grep -vE "^(127\.|\[::1\])" | grep -v ":1770$")" ]] || { ss -Hltnp; false; }'
 ok "réseau et mises à jour en marche" 'attendre 30 "[[ \$(systemctl is-active NetworkManager osmium-maj | sort -u) == active ]]"'
 ok "un seul gestionnaire de réseau" '! systemctl is-enabled -q systemd-networkd 2>/dev/null'
-ok "aucun service en échec" '[[ -z "$(systemctl --failed --plain --no-legend)" ]] || { systemctl --failed --plain --no-legend; false; }'
+# vboxservice cherche une vraie VirtualBox ; dans cet essai, le PC ne fait que se présenter comme elle
+ok "aucun service en échec" '[[ -z "$(systemctl --failed --plain --no-legend | grep -v "^vboxservice")" ]] || { systemctl --failed --plain --no-legend | grep -v "^vboxservice"; false; }'
 attendre 40 'curl -sfI --max-time 5 https://archlinux.org >/dev/null'
 ok "listes de paquets relues, signature d'OsmiumOS vérifiée" 'pacman -Sy > /tmp/sy.txt 2>&1 && grep -q "^\[osmiumos\]" /etc/pacman.conf && pacman -Slq osmiumos | grep -qx osmiumos || { tail -5 /tmp/sy.txt; false; }'
 ok "installer un paquet signé marche" 'pacman -Sw --noconfirm osmiumos-keyring > /tmp/sw.txt 2>&1 || { tail -5 /tmp/sw.txt; false; }'
@@ -41,8 +46,11 @@ ok "aucun paquet installé sans signature" '[[ -z "$(LC_ALL=C pacman -Qi | awk -
 ok "tout vient des dépôts, rien d'étranger" '[[ -z "$(pacman -Qmq)" ]] || { pacman -Qm; false; }'
 ok "aucune dépendance manquante" '[[ -z "$(LC_ALL=C pacman -Dk 2>&1 | grep -v "^No database errors")" ]] || { pacman -Dk 2>&1 | head; false; }'
 ok "point de restauration de départ" 'snapper --no-dbus list | grep -q "Installation"'
-# Ouvrir la session comme après avoir tapé le mot de passe
-printf '[Autologin]\nUser=lea\nSession=osmiumos\n' > /etc/sddm.conf.d/99-essai.conf; systemctl restart sddm
+# Vraies touches d'un clavier AZERTY, tapées par la machine virtuelle (essai.sh, taper_connexion)
+echo OSMIUM-CONNEXION > /dev/ttyS0; attendre 100 'pgrep -u lea -x Hyprland >/dev/null'
+ok "connexion en tapant le mot de passe (clavier $(sed -n s/^XKBLAYOUT=//p /etc/vconsole.conf))" 'pgrep -u lea -x Hyprland >/dev/null || { grep -h XkbLayout /etc/X11/xorg.conf.d/* 2>/dev/null; journalctl -b --no-pager -u sddm | tail -8; false; }'
+# Sinon, l'ouvrir quand même pour la suite
+pgrep -u lea -x Hyprland >/dev/null || { printf '[Autologin]\nUser=lea\nSession=osmiumos\n' > /etc/sddm.conf.d/99-essai.conf; systemctl restart sddm; }
 attendre 120 'pgrep -u lea -x quickshell >/dev/null'; sleep 25
 V=$(ls $RUN/hypr/*/hyprland.lock 2>/dev/null | tail -1); SIG=$(basename "$(dirname "$V")"); W=$(sed -n 2p "$V" 2>/dev/null)
 U() { runuser -u lea -- env HOME=$H XDG_RUNTIME_DIR=$RUN DBUS_SESSION_BUS_ADDRESS=unix:path=$RUN/bus WAYLAND_DISPLAY=$W HYPRLAND_INSTANCE_SIGNATURE=$SIG "$@"; }

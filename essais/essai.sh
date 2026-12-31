@@ -8,6 +8,7 @@
 #  LOCAUX=dossier : paquets pas encore publiés, pour que la méthode « web » installe les mêmes que l'image
 #  Usage (root, conteneur debian:trixie, /dev/kvm) : bash essais/essai.sh IMAGE.iso [copie|web] [tout|cle|chiffre|windows]
 #    tout : tout le disque du PC · cle : sur une clé USB, dans un PC avec Windows, puis branchée sur ce PC
+#    virtualbox : comme « tout », dans un PC qui se présente comme VirtualBox
 #    chiffre : disque chiffré, mot de passe tapé au démarrage · windows : à côté de Windows (faux Windows, vraies partitions)
 # ============================================================
 set -uo pipefail
@@ -40,12 +41,25 @@ for l in sys.stdin: s.sendall(l.encode()); time.sleep(0.12)
 time.sleep(0.5)' $T/mon 2>/dev/null; }
 # « osmium-essai-2026 » : mêmes touches que sur un clavier AZERTY (a = touche q, m = touche ;, - = touche 6, chiffres avec Maj)
 MDP_TOUCHES="o s semicolon i u semicolon 6 e s s q i 6 shift-2 shift-0 shift-2 shift-6"
+# virtualbox : installé avec un clavier américain, choisi dans la fenêtre ; le même mot de passe, sur ses touches à lui
+[[ $CAS != virtualbox ]] || MDP_TOUCHES="o s m i u m minus e s s a i minus 2 0 2 6"
+# Installateur : touches A puis Z d'un clavier allemand (Z y est à droite de T). Le clavier doit être reconnu
+taper_clavier() {
+  local i; for i in $(seq 300); do sleep 2; grep -aq OSMIUM-CLAVIER $T/serie.txt 2>/dev/null && break; done
+  { echo "sendkey a"; sleep 2; echo "sendkey y"; } | moniteur; echo "   touches A et Z tapées dans l'installateur"
+}
 taper_mot_de_passe() {
   local i k; for i in 1 2 3 4; do
     sleep 40; grep -aq OSMIUM-DEMARRE $T/serie.txt 2>/dev/null && return
     printf 'screendump %s -f png\n' $T/invite.png | moniteur; echo "   demande du mot de passe : essai $i"
     { for k in $MDP_TOUCHES; do echo "sendkey $k"; done; echo "sendkey ret"; } | moniteur
   done
+}
+# Écran de connexion du PC installé : les mêmes touches, une fois qu'il le demande
+taper_connexion() {
+  local i k; for i in $(seq 300); do sleep 2; grep -aq OSMIUM-CONNEXION $T/serie.txt 2>/dev/null && break; done
+  sleep 3; { for k in $MDP_TOUCHES; do echo "sendkey $k"; done; } | moniteur
+  printf 'screendump %s -f png\nsendkey ret\n' $T/connexion.png | moniteur; echo "   mot de passe tapé à l'écran de connexion"
 }
 tour() {  # nom script minutes [options de qemu…]
   local nom=$1 script=$2 min=$3; shift 3
@@ -57,8 +71,10 @@ tour() {  # nom script minutes [options de qemu…]
     -device qemu-xhci -drive file=$T/essai.img,format=raw,if=none,id=e -device usb-storage,drive=e,removable=on \
     -smbios "type=11,value=io.systemd.credential.binary:systemd.extra-unit.essai.service=$UNITE" \
     -smbios "type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target=$APPEL" \
-    -device virtio-vga -device usb-tablet -nic user,model=virtio-net-pci -serial file:$T/serie.txt -monitor unix:$T/mon,server,nowait -display none "$@" &
+    "${ECRAN[@]}" -device usb-tablet -nic user,model=virtio-net-pci -serial file:$T/serie.txt -monitor unix:$T/mon,server,nowait -display none "$@" &
   local q=$!; [[ "$nom$CAS" != pcchiffre ]] || taper_mot_de_passe &
+  [[ "$nom" != pc ]] || taper_connexion &
+  [[ "$nom" == pc ]] || taper_clavier &
   # Une image de l'écran toutes les 30 s : si rien ne démarre, on voit où ça s'arrête
   while kill -0 $q 2>/dev/null; do sleep 30; printf 'screendump %s -f png\n' $T/ecran.png | timeout 3 python3 -c 'import socket,sys,time; s=socket.socket(socket.AF_UNIX); s.connect("'$T'/mon"); s.sendall(sys.stdin.buffer.read()); time.sleep(1)' 2>/dev/null; done
   wait $q; echo "   (arrêt de la machine : $?)"
@@ -69,6 +85,9 @@ tour() {  # nom script minutes [options de qemu…]
   [[ "$nom$CAS" != pcchiffre || ! -s $T/invite.png ]] || cp $T/invite.png $T/r/0-invite.png
   for f in $T/r/*.jpg $T/r/*.png; do [[ -s $f ]] || continue; n="$nom-$(basename "$f")"; i=0; base64 -w 3000 "$f" | while read -r m; do echo "IMG $n $i $m"; i=$((i+1)); done; done
 }
+# virtualbox : le PC virtuel se présente comme VirtualBox. Sa carte (-vga vmware) n'est pas reprise : sans la 3D de
+# VirtualBox, que QEMU n'a pas, Hyprland ne s'ouvre pas du tout, même sur la clé (essayé le 30/12/2026)
+ECRAN=(-device virtio-vga); [[ $CAS != virtualbox ]] || ECRAN=(-device virtio-vga -smbios "type=0,vendor=innotek GmbH" -smbios "type=1,manufacturer=innotek GmbH,product=VirtualBox")
 W0=""; [[ $CAS != windows && $CAS != cle ]] || { faux_windows; W0=$(empreinte_windows); echo "faux Windows prêt : $(wc -l <<<"$W0") repères"; }
 USB=(); [[ $CAS != cle ]] || { truncate -s 40G $T/cible.img; USB=(-drive file=$T/cible.img,format=raw,if=none,id=cible,cache=unsafe,discard=unmap -device usb-storage,drive=cible,serial=CIBLE,removable=on); }
 echo "=== 1. la clé d'essai ($CAS, $METHODE)"
