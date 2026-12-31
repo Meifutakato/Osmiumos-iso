@@ -17,6 +17,7 @@ chiffre)
   ok "système sur une partition chiffrée (LUKS2)" '[[ $(findmnt -no SOURCE / | cut -d[ -f1) == /dev/mapper/osmium && $(blkid -o value -s TYPE /dev/vda3) == crypto_LUKS ]] && cryptsetup luksDump /dev/vda3 | grep -q "^Version:.*2"'
   ;;
 virtualbox)
+  ok "clavier choisi partout : console, connexion, bureau" 'grep -qx XKBLAYOUT=us /etc/vconsole.conf && grep -q "\"us\"" /etc/X11/xorg.conf.d/00-keyboard.conf && grep -q "kb_layout = \"us\"" /home/lea/.config/hypr/machine/15-clavier.lua || { cat /etc/vconsole.conf /etc/X11/xorg.conf.d/00-keyboard.conf /home/lea/.config/hypr/machine/15-clavier.lua; false; }'
   ok "VirtualBox reconnu pendant l'installation, affichage réglé pour lui" '[[ $(systemd-detect-virt) == oracle ]] && grep -q "vm=oui" /home/lea/.config/hypr/machine/10-machine.lua || { systemd-detect-virt; head -5 /home/lea/.config/hypr/machine/10-machine.lua; false; }'
   ;;
 windows)
@@ -47,7 +48,7 @@ ok "aucune dépendance manquante" '[[ -z "$(LC_ALL=C pacman -Dk 2>&1 | grep -v "
 ok "point de restauration de départ" 'snapper --no-dbus list | grep -q "Installation"'
 # Vraies touches d'un clavier AZERTY, tapées par la machine virtuelle (essai.sh, taper_connexion)
 echo OSMIUM-CONNEXION > /dev/ttyS0; attendre 100 'pgrep -u lea -x Hyprland >/dev/null'
-ok "connexion en tapant le mot de passe sur un clavier AZERTY" 'pgrep -u lea -x Hyprland >/dev/null || { grep -h XkbLayout /etc/X11/xorg.conf.d/* 2>/dev/null; journalctl -b --no-pager -u sddm | tail -8; false; }'
+ok "connexion en tapant le mot de passe (clavier $(sed -n s/^XKBLAYOUT=//p /etc/vconsole.conf))" 'pgrep -u lea -x Hyprland >/dev/null || { grep -h XkbLayout /etc/X11/xorg.conf.d/* 2>/dev/null; journalctl -b --no-pager -u sddm | tail -8; false; }'
 # Sinon, l'ouvrir quand même pour la suite
 pgrep -u lea -x Hyprland >/dev/null || { printf '[Autologin]\nUser=lea\nSession=osmiumos\n' > /etc/sddm.conf.d/99-essai.conf; systemctl restart sddm; }
 attendre 120 'pgrep -u lea -x quickshell >/dev/null'; sleep 25

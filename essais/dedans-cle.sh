@@ -21,8 +21,15 @@ ok "aucun service en échec" '[[ -z "$(systemctl --failed --plain --no-legend | 
 ok "paquets d'OsmiumOS présents, clé reconnue" '[[ $(pacman -Qq | grep -c ^osmium) -ge 30 ]] && attendre 60 "pacman-key --list-keys AE312E54108CB19ED50129D927D864FC5AEE4A01 >/dev/null 2>&1"'
 ok "aucun code source ni dépôt privé" '[[ ! -e /var/lib/osmium-maj/osmiumos && -z "$(find /usr/share/osmium* /usr/local /etc /var/lib /home -xdev \( -name "*.rs" -o -name .git \) 2>/dev/null)" ]]'
 photo 1-bureau
-U quickshell ipc call installateur ouvrir; sleep 8; photo 2-installateur
+ok "l'installateur se présente tout seul" 'attendre 20 "U hyprctl clients | grep -q \"title: Installer OsmiumOS\""'; photo 2-installateur
+U quickshell ipc call installateur ouvrir; sleep 5
 Q() { U quickshell ipc call installateur "$@" >/dev/null; }
+disposition() { U hyprctl getoption input:kb_layout | awk '/str:/{print $2}'; }
+echo OSMIUM-CLAVIER > /dev/ttyS0
+ok "clavier reconnu en appuyant sur A puis Z (allemand)" 'attendre 40 "[[ \$(disposition) == de ]]" || { U hyprctl getoption input:kb_layout; U hyprctl activewindow | grep -E "class|title"; false; }'; photo 2b-clavier
+# Puis changé à la main, comme quelqu'un qui n'est pas d'accord
+CL=fr; [[ $(cat $E/cas) != virtualbox ]] || CL=us
+Q regler clavier $CL; sleep 2; ok "clavier changé à la main ($CL)" '[[ $(disposition) == $CL ]] || { disposition; false; }'
 Q aller 2; Q regler ou pc; Q regler disque /dev/vda; Q regler pcMode tout; sleep 3; photo 3-ou; Q regler nom Lea; Q regler identifiant lea; Q aller 4; sleep 2; photo 4-compte; Q regler confirmation EFFACER; Q aller 5; sleep 2; photo 5-verifier
 ok "installateur ouvert" 'U hyprctl layers | grep -qi install || U hyprctl clients | grep -qi install || { U hyprctl layers | grep namespace; false; }'
 osmium-installateur disques | head -c 400; echo
@@ -37,7 +44,7 @@ case $CAS in
   windows) C=pc-cote; FW=true ;;
 esac
 echo "--- installation sur $D ($C, $M, chiffré : $CH)"; osmium-installateur disques | grep -oE '"(detail|libreTexte)": *"[^"]*"' | sed 's/^/   /'
-printf '{"cible":"%s","disque":"%s","methode":"%s","chiffrer":%s,"fichiersWindows":%s,"nom":"Lea","identifiant":"lea","mdp":"osmium-essai-2026","nomPc":"pc-de-lea","secours":false}' $C $D "$M" $CH $FW | osmium-installateur installer; echo
+printf '{"clavier":"%s","cible":"%s","disque":"%s","methode":"%s","chiffrer":%s,"fichiersWindows":%s,"nom":"Lea","identifiant":"lea","mdp":"osmium-essai-2026","nomPc":"pc-de-lea","secours":false}' $CL $C $D "$M" $CH $FW | osmium-installateur installer; echo
 T0=$SECONDS; dernier=""
 while sleep 5; do
   S=$(osmium-installateur suivi); L=$(grep -oE '"(etape|pourcent|detail|message)": *("[^"]*"|[0-9.]*)' <<<"$S" | sed 's/.*: *//' | xargs); [[ "${L:0:40}" != "$dernier" ]] && { echo "   $((SECONDS-T0)) s · $L"; dernier="${L:0:40}"; }

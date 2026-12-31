@@ -41,6 +41,13 @@ for l in sys.stdin: s.sendall(l.encode()); time.sleep(0.12)
 time.sleep(0.5)' $T/mon 2>/dev/null; }
 # « osmium-essai-2026 » : mêmes touches que sur un clavier AZERTY (a = touche q, m = touche ;, - = touche 6, chiffres avec Maj)
 MDP_TOUCHES="o s semicolon i u semicolon 6 e s s q i 6 shift-2 shift-0 shift-2 shift-6"
+# virtualbox : installé avec un clavier américain, choisi dans la fenêtre ; le même mot de passe, sur ses touches à lui
+[[ $CAS != virtualbox ]] || MDP_TOUCHES="o s m i u m minus e s s a i minus 2 0 2 6"
+# Installateur : touches A puis Z d'un clavier allemand (Z y est à droite de T). Le clavier doit être reconnu
+taper_clavier() {
+  local i; for i in $(seq 300); do sleep 2; grep -aq OSMIUM-CLAVIER $T/serie.txt 2>/dev/null && break; done
+  { echo "sendkey a"; sleep 2; echo "sendkey y"; } | moniteur; echo "   touches A et Z tapées dans l'installateur"
+}
 taper_mot_de_passe() {
   local i k; for i in 1 2 3 4; do
     sleep 40; grep -aq OSMIUM-DEMARRE $T/serie.txt 2>/dev/null && return
@@ -67,6 +74,7 @@ tour() {  # nom script minutes [options de qemu…]
     "${ECRAN[@]}" -device usb-tablet -nic user,model=virtio-net-pci -serial file:$T/serie.txt -monitor unix:$T/mon,server,nowait -display none "$@" &
   local q=$!; [[ "$nom$CAS" != pcchiffre ]] || taper_mot_de_passe &
   [[ "$nom" != pc ]] || taper_connexion &
+  [[ "$nom" == pc ]] || taper_clavier &
   # Une image de l'écran toutes les 30 s : si rien ne démarre, on voit où ça s'arrête
   while kill -0 $q 2>/dev/null; do sleep 30; printf 'screendump %s -f png\n' $T/ecran.png | timeout 3 python3 -c 'import socket,sys,time; s=socket.socket(socket.AF_UNIX); s.connect("'$T'/mon"); s.sendall(sys.stdin.buffer.read()); time.sleep(1)' 2>/dev/null; done
   wait $q; echo "   (arrêt de la machine : $?)"
