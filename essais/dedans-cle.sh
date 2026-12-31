@@ -22,6 +22,10 @@ ok "paquets d'OsmiumOS présents, clé reconnue" '[[ $(pacman -Qq | grep -c ^osm
 ok "aucun code source ni dépôt privé" '[[ ! -e /var/lib/osmium-maj/osmiumos && -z "$(find /usr/share/osmium* /usr/local /etc /var/lib /home -xdev \( -name "*.rs" -o -name .git \) 2>/dev/null)" ]]'
 photo 1-bureau
 ok "l'installateur se présente tout seul" 'attendre 20 "U hyprctl clients | grep -q \"title: Installer OsmiumOS\""'; photo 2-installateur
+PLEIN=$(U hyprctl clients | awk '/^\ttitle: Installer OsmiumOS$/{v=1} v&&/^\tfullscreen: /{print $2; exit}')
+ok "en plein écran, sans le bureau autour" '[[ "$PLEIN" == 2 && $(U hyprctl layers | grep -cE "namespace: osmium-(barre|haut|bureau)") == 0 ]] || { echo "plein écran : $PLEIN"; U hyprctl layers | grep namespace; false; }'
+U quickshell ipc call installateur fermer; sleep 4
+ok "« Essayer d'abord » : le bureau apparaît" '[[ $(U hyprctl layers | grep -cE "namespace: osmium-(barre|haut|bureau)") -ge 3 ]] || { U hyprctl layers | grep namespace; false; }'; photo 2a-bureau
 U quickshell ipc call installateur ouvrir; sleep 5
 Q() { U quickshell ipc call installateur "$@" >/dev/null; }
 disposition() { U hyprctl getoption input:kb_layout | awk '/str:/{print $2}'; }
